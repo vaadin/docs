@@ -81,7 +81,7 @@ Calcite runs inside your application as a library, without a server of its own. 
 [[backend-adapters]]
 === Choose and Configure an Adapter
 
-Start with Calcite's https://calcite.apache.org/docs/adapter.html#schema-adapters[built-in adapters]. These include adapters for MongoDB, Elasticsearch, Cassandra, and files. Follow the selected adapter's documentation for its dependencies, connection settings, schema configuration, and supported operations. Calcite's https://calcite.apache.org/docs/model.html[model reference] describes the shared configuration options. If a dependency of the adapter conflicts with Vaadin or Spring Boot, see <<#dependency-conflicts,Resolve Dependency Conflicts>>.
+Start with Calcite's https://calcite.apache.org/docs/adapter.html#schema-adapters[built-in adapters]. These include adapters for MongoDB, Elasticsearch, Cassandra, and files. Follow the selected adapter's documentation for its dependencies, connection settings, schema configuration, and supported operations. The documentation shows the configuration as a https://calcite.apache.org/docs/model.html[model]: a JSON file that names the adapter's schema factory class in its `factory` field and the adapter's settings in its `operand` field. You don't need the file itself, because the query executor in the next section uses that class and those settings in code. If a dependency of the adapter conflicts with Vaadin or Spring Boot, see <<#dependency-conflicts,Resolve Dependency Conflicts>>.
 
 The adapter translates the SQL operations it supports into the backend's own queries, so the backend's rules apply to them. Not every SQL operation has an exact counterpart in the backend, for example a `LIKE` pattern or a date comparison. For such an operation, the adapter's translation decides the result, or the adapter rejects the query. A query that runs can therefore still return wrong rows. Check which operations the adapter's documentation lists as supported, and test the kinds of queries that users ask, as described in <<#check-queries,Check Paging and Query Performance>>. If the adapter gets them wrong, use a custom adapter or a copy of the data instead.
 
@@ -193,7 +193,21 @@ public class CalciteQueryExecutor implements QueryExecutor {
 
 Calcite's https://calcite.apache.org/docs/adapter.html#jdbc-connect-string-parameters[JDBC connection reference] describes the connection properties. The `MYSQL_ANSI` and `MYSQL_5` values are named after the SQL dialect whose rules Calcite follows when it reads a query. They don't depend on the backend and apply with any adapter.
 
-A connection that is created from a model creates the adapter's schema again, and an adapter can open its own connections to the backend for each schema. The query executor opens a connection for each query, so create the schema once for each set of access rights and pass it to the query executor.
+The query executor takes the adapter's schema as an object. Calcite's documentation passes a model to the connection instead, and the connection creates the schema from it. That doesn't suit a query executor that opens a connection for each query. Every connection would create the schema again, and an adapter that creates a backend client for each schema would open a new client for each query.
+
+Create one schema for each set of backend credentials, which is a single schema when all users have the same access, and reuse it for every query. For a built-in adapter, use the factory class and the settings of its model:
+
+[source,java]
+----
+SchemaPlus rootSchema = Frameworks.createRootSchema(false);
+Schema adapterSchema = schemaFactory.create(rootSchema, "backend",
+        settings);
+rootSchema.add("backend", adapterSchema);
+----
+
+Here, `schemaFactory` is an instance of the class in the model's `factory` field, and `settings` is a `Map<String, Object>` with the entries of its `operand` field. The root schema is the parent that the factory requires. Some adapters look their schema up in it by name, so add the schema to it, and use the same name as the query executor, `backend` in the listing. Calcite makes the same calls when a connection reads a model.
+
+For a custom adapter, create an instance of your own schema class instead.
 
 Configure the adapter and its backend credentials for read-only access to the data users may query. Follow the Controllers page's guidance on the scope of the schema description and on error messages.
 
@@ -210,7 +224,7 @@ Even with the Babel parser, some names such as `date` and `order` require double
 [[use-the-query-executor]]
 === Use the Query Executor
 
-Create the query executor in the view, with the adapter's schema, and pass it to a [classname]`GridAiController` or a [classname]`ChartAiController`:
+Create the query executor in the view, with the schema for the current user's backend credentials, and pass it to a [classname]`GridAiController` or a [classname]`ChartAiController`:
 
 [source,java]
 ----
@@ -222,7 +236,7 @@ Attach the controller to the orchestrator as described on <<{articles}/flow/ai-s
 
 A schema can hold backend credentials and cached data specific to one user. Share a schema between users only when every user may see the same data. A Calcite schema isn't serializable. If your application serializes sessions, give the query executor a serializable way to look the schema up, such as a [interfacename]`SerializableSupplier`, instead of the schema itself.
 
-The controllers call the query executor concurrently and from background threads, where the user's session and security context aren't available. See <<{articles}/flow/ai-support/controllers#database-provider,Query Executor>> for the details. Capture the user's credentials when the view creates the query executor or its backend client, instead of looking them up during a query.
+The controllers call the query executor concurrently and from background threads, where the user's session and security context aren't available. See <<{articles}/flow/ai-support/controllers#database-provider,Query Executor>> for the details. Capture the user's credentials when the view creates the query executor and selects its schema, instead of looking them up during a query.
 
 
 [[check-queries]]
