@@ -103,7 +103,7 @@ For that reason, the [methodname]`isIOS()` and [methodname]`isIPad()` methods ar
 == Executing JavaScript in the Browser
 
 You can use server-side Java to execute JavaScript snippets in the browser.
-Declare the JavaScript in a Java interface and run it through [methodname]`Page.executeJs(Class)`: the build collects the declaration into the client bundle, so nothing is compiled from a string in the browser and the call works under a <<{articles}/flow/security/protections/content-security-policy#vaadin-strict-csp,strict content security policy>>.
+Declare the JavaScript in a Java interface and run it through [methodname]`Page.executeJs(Class)`, or, to call what a JavaScript module exports, through [methodname]`Page.executeModuleJs(Class)`: the build collects the declaration into the client bundle, so nothing is compiled from a string in the browser and the call works under a <<{articles}/flow/security/protections/content-security-policy#vaadin-strict-csp,strict content security policy>>.
 
 For JavaScript that works on a particular element rather than on the page as a whole, use the Element API instead (see <</flow/component-internals/element-api/calling-javascript#,Calling JavaScript from the Server>>).
 
@@ -155,6 +155,41 @@ The browser prints the whole page by default. To print only part of it, add a cl
   }
 }
 ----
+
+
+[[calling-a-module]]
+=== Calling What a JavaScript Module Exports
+
+[methodname]`Page.executeModuleJs(Class)` runs the JavaScript of an interface that extends [interfacename]`JsModuleInvokers` instead of [interfacename]`JsInvokers`. The interface names its module with a [annotationname]`@JsDefinitionImport` that imports no names, and in the JavaScript of each method, `this` is that module. A method without [annotationname]`@JsExpression` calls the export of the same name, so `void initLazy(Element grid);` runs `this.initLazy($0)`.
+
+.Calling the exports of a component connector
+[example]
+====
+[source,java]
+----
+@JsDefinition
+@JsDefinitionImport(from = "./grid-connector.js")
+public interface GridConnectorJs extends JsModuleInvokers {
+
+    void initLazy(Element grid);
+}
+----
+
+[source,java]
+----
+UI.getCurrentOrThrow().getPage()
+        .executeModuleJs(GridConnectorJs.class)
+        .initLazy(grid.getElement());
+----
+====
+
+`this` is the namespace object of the module, the same as `import * as module` gives in JavaScript: it has the named exports, a default export is `this.default`, and it can't be reassigned, so setting a property on it throws a JavaScript `TypeError`. The interface can import more modules by name, the same way a [interfacename]`JsInvokers` interface does, and a method annotated with [annotationname]`@JsExpression` references their exports by those names.
+
+No element is involved in the call, so pass one as an argument where the JavaScript needs it, as `initLazy()` does above. The element arrives as `null` when it isn't attached at the time the call is sent; a method that has to guard against that declares its JavaScript with [annotationname]`@JsExpression`, such as `@JsExpression("if ($0) this.initLazy($0)")`.
+
+Imports aren't inherited: an inherited method's module is the one named by the interface that declares the method, not by the interface it's called through. Each interface that declares methods of the definition, including one the definition only extends, needs its own [annotationname]`@JsDefinitionImport` without names (see <</flow/component-internals/element-api/calling-javascript#declaring-javascript,Declaring JavaScript in Java>> for how annotations and inheritance work across a definition's interfaces).
+
+An interface extends only one of [interfacename]`JsInvokers`, [interfacename]`JsModuleInvokers`, and [interfacename]`JsSnippets`, so a module definition can't also run JavaScript on an element or be passed to [methodname]`JsSnippets.of()`, and it can't be annotated with [annotationname]`@JsStringFallback`, since a string expression has no module to run as `this`.
 
 
 === Running a JavaScript Expression
