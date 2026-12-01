@@ -34,7 +34,7 @@ const TRACKING_LABEL = 'docs-v8';
 // On the dev server, the signup is simulated, so testing doesn't create HubSpot
 // contacts: it succeeds after a second, or fails when the email address starts
 // with "fail"
-const simulate = process.env.NODE_ENV === 'development';
+const simulate = import.meta.env.DEV;
 
 const TAG_NAME = 'docs-v8-security-alerts';
 
@@ -62,12 +62,16 @@ function writeStorage(key: string, value: string) {
     localStorage.setItem(key, value);
   } catch {
     // Storage can be unavailable, for example when blocked by the browser.
-    // The banner then shows again on the next page.
+    // The banner then shows again after a full page load.
   }
 }
 
+// Also kept in memory, so the banner stays hidden during client-side
+// navigation when storage is unavailable
+let hiddenForSession = false;
+
 function isHidden() {
-  if (readStorage(DONE_KEY)) {
+  if (hiddenForSession || readStorage(DONE_KEY)) {
     return true;
   }
   const dismissed = Number(readStorage(DISMISSED_KEY));
@@ -92,7 +96,8 @@ async function latestDocsUrl(slug: string) {
     const url = LATEST_DOCS_PATH + slug;
     try {
       const response = await fetch(url, { method: 'HEAD' });
-      if (response.ok) {
+      // A redirect could lead to an unrelated page
+      if (response.ok && !response.redirected) {
         return url;
       }
     } catch {
@@ -253,6 +258,7 @@ class SecurityAlertsBanner extends HTMLElement {
   }
 
   private dismiss() {
+    hiddenForSession = true;
     writeStorage(DISMISSED_KEY, String(Date.now()));
     track('vcom-security-alerts-dismiss');
     this.remove();
@@ -277,6 +283,7 @@ class SecurityAlertsBanner extends HTMLElement {
       if (!response.ok) {
         throw new Error(`Signup failed with status ${response.status}`);
       }
+      hiddenForSession = true;
       writeStorage(DONE_KEY, '1');
       track('vcom-security-alerts-signup');
       this.querySelector('.v8sa-signup')!.remove();
@@ -317,7 +324,7 @@ function updateBanner() {
 
   if (!show || !article) {
     // A banner that was just used to sign up stays to show the confirmation
-    if (banner && !readStorage(DONE_KEY)) {
+    if (banner && !banner.querySelector('.v8sa-success:not(:empty)')) {
       banner.remove();
     }
     return;
