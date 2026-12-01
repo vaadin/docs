@@ -627,4 +627,41 @@ Custom projections must be defined before using them as either user projection o
 ====
 
 
+[role="since:com.vaadin:vaadin@V25.4"]
+[[content-security-policy]]
+== Content Security Policy
+
+The browser loads the map images directly from their source.
+It loads the tiles of tile layers and the images of image layers from the map service.
+It loads marker icons that are configured with a URL from the server of that URL.
+Under the strict policy that Vaadin sends when the <<{articles}/flow/security/protections/content-security-policy#built-in-strict-csp,`contentSecurityPolicy` parameter>> is `strict`, the browser loads images only from the application itself and from `data:` URLs.
+It blocks the images from any other origin and reports each one in the browser console.
+This includes the tiles of the default OpenStreetMap source, so the map shows no background.
+
+Add the origin of every map service that the application uses, for the background layer as well as for any overlay layers, to the `img-src` directive of the policy.
+Add the origin of any other server that the application loads marker icons from in the same way.
+Do this in an [interfacename]`IndexHtmlRequestListener`, because Vaadin sends the policy with the page, before the user opens any view that contains a map:
+
+[source,java]
+----
+@Bean
+VaadinServiceInitListener mapContentSecurityPolicy() {
+    return event -> event.addIndexHtmlRequestListener(response -> {
+        ContentSecurityPolicy policy = response.getContentSecurityPolicy();
+        if (policy != null) { // null unless contentSecurityPolicy is strict
+            // The map service of the application
+            policy.addSources("img-src", "https://maps.example.com");
+            // The default OpenStreetMap source
+            policy.addSources("img-src", "https://*.tile.openstreetmap.org");
+        }
+    });
+}
+----
+
+The default marker and cluster icons, and icons that are configured with a [classname]`DownloadHandler`, are served by the application itself, so the policy already allows them.
+
+Vaadin sends the policy only in production mode.
+Test a production build of the application to see whether the browser blocks any map images.
+
+
 [discussion-id]`04C74C61-682E-40A8-B152-BEBF1C38C49C`

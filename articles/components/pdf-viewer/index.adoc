@@ -1,7 +1,7 @@
 ---
 title: PDF Viewer
 page-title: PDF Viewer component | Vaadin components
-description: PDF Viewer shows PDF documents in the application, with page navigation, zoom and download.
+description: PDF Viewer shows PDF documents in the application, with page navigation, page thumbnails, zoom and download.
 meta-description: Use the Vaadin PDF Viewer component to show PDF documents in your application, with page navigation, zoom, text selection, download and custom toolbar actions.
 page-links:
   - 'API: https://cdn.vaadin.com/vaadin-web-components/{moduleNpmVersion:@vaadin/pdf-viewer}/elements/vaadin-pdf-viewer[TypeScript] / https://vaadin.com/api/platform/{moduleMavenVersion:com.vaadin:vaadin}/com/vaadin/flow/component/pdfviewer/PdfViewer.html[Java]'
@@ -18,7 +18,7 @@ section-nav: commercial badge-preview
 include::{articles}/_commercial-banner.adoc[opts=optional]
 
 // tag::description[]
-PDF Viewer shows PDF documents in the application. Users can scroll through the pages, go to a page, zoom, select text, follow links, and download the document.
+PDF Viewer shows PDF documents in the application. Users can scroll through the pages, go to a page, browse page thumbnails, zoom, select text, follow links, and download the document.
 // end::description[]
 
 :preview-feature: PDF Viewer
@@ -57,16 +57,21 @@ endif::[]
 
 == Document Source
 
-The viewer loads the document from a URL. In Flow, the document can also be served from the application with a download handler, as in the example above.
+The viewer loads the document from a URL that the browser fetches, so the URL needs to be reachable from the client.
+
+In Flow, the document can also be served from the application with a download handler, for example from a classpath resource. Flow then generates the URL, and the viewer loads the document from it. See <<{articles}/flow/advanced/downloads#,Downloads>> for more about download handlers.
 
 [.example]
 --
 ifdef::flow[]
 [source,java]
 ----
-PdfViewer viewer = new PdfViewer("/files/report.pdf");
+PdfViewer viewer = new PdfViewer();
 
-// Or serve the document from the application
+// a URL on the same server, fetched by the browser
+viewer.setSrc("/files/report.pdf");
+
+// a resource on the classpath, served with a download handler
 viewer.setSrc(DownloadHandler.forClassResource(getClass(),
         "/documents/report.pdf", "report.pdf"));
 ----
@@ -205,6 +210,101 @@ ifdef::react[]
 [source,tsx]
 ----
 include::{root}/frontend/demo/component/pdfviewer/react/pdf-viewer-navigation.tsx[render,tags=snippet,indent=0,group=React]
+----
+endif::[]
+--
+
+
+== Sidebar
+
+The sidebar shows a thumbnail of each page next to the pages. Users show and hide it with the sidebar button of the toolbar, and choosing a thumbnail goes to its page. The sidebar is hidden by default, and it can also be shown programmatically.
+
+[.example,themes="lumo,aura"]
+--
+
+ifdef::lit[]
+[source,html]
+----
+include::{root}/frontend/demo/component/pdfviewer/pdf-viewer-sidebar.ts[render,tags=snippet,indent=0,group=Lit]
+----
+endif::[]
+
+ifdef::flow[]
+[source,java]
+----
+include::{root}/src/main/java/com/vaadin/demo/component/pdfviewer/PdfViewerSidebar.java[render,tags=snippet,indent=0,group=Flow]
+----
+endif::[]
+
+ifdef::react[]
+[source,tsx]
+----
+include::{root}/frontend/demo/component/pdfviewer/react/pdf-viewer-sidebar.tsx[render,tags=snippet,indent=0,group=React]
+----
+endif::[]
+--
+
+In a viewer narrower than 30rem, the sidebar shows over the pages. It then closes when the user chooses a thumbnail, presses kbd:[Esc], or clicks the pages.
+
+The sidebar button can be hidden. The sidebar can then still be shown and hidden programmatically.
+
+[.example]
+--
+ifdef::flow[]
+[source,java]
+----
+viewer.setSidebarButtonVisible(false);
+----
+endif::[]
+
+ifdef::lit[]
+[source,html]
+----
+<vaadin-pdf-viewer src="/files/report.pdf" sidebar-button-hidden></vaadin-pdf-viewer>
+----
+endif::[]
+
+ifdef::react[]
+[source,tsx]
+----
+<PdfViewer src="/files/report.pdf" sidebarButtonHidden />
+----
+endif::[]
+--
+
+The viewer notifies the application when the user chooses a thumbnail, with the page of the thumbnail:
+
+[.example]
+--
+ifdef::flow[]
+[source,java]
+----
+viewer.addThumbnailClickListener(event ->
+        Notification.show("Page " + event.getPage()));
+----
+endif::[]
+
+ifdef::lit[]
+[source,html]
+----
+<vaadin-pdf-viewer
+  src="/files/report.pdf"
+  @thumbnail-click="${(event: PdfViewerThumbnailClickEvent) => {
+    Notification.show(`Page ${event.detail.page}`);
+  }}"
+></vaadin-pdf-viewer>
+----
+endif::[]
+
+ifdef::react[]
+[source,tsx]
+----
+<PdfViewer
+  src="/files/report.pdf"
+  onThumbnailClick={(event) => {
+    Notification.show(`Page ${event.detail.page}`);
+  }}
+/>
 ----
 endif::[]
 --
@@ -432,6 +532,22 @@ The page area is focusable once a document has loaded. The following shortcuts w
 |Goes to the last page, while the page area has focus.
 |===
 
+In the sidebar, the following keys work on the page thumbnails:
+
+[cols="1,2"]
+|===
+| Keys | Action
+
+|kbd:[Up] or kbd:[Down]
+|Moves focus to the previous or the next thumbnail.
+
+|kbd:[Home] or kbd:[End]
+|Moves focus to the first or the last thumbnail.
+
+|kbd:[Enter] or kbd:[Space]
+|Goes to the page of the focused thumbnail.
+|===
+
 
 [[i18n]]
 == Internationalization (i18n)
@@ -477,7 +593,7 @@ ifdef::react[]
 endif::[]
 --
 
-Some texts have a placeholder, such as `\{page}`, that the viewer replaces with a value. The Flow [classname]`PdfViewerI18n` class has the following texts. Lit and React have the `page`, `zoom`, `pageLabel` and `loading` texts in addition.
+Some texts have a placeholder, such as `\{page}`, that the viewer replaces with a value. The viewer has the following texts:
 
 [cols="1,2"]
 |===
@@ -489,6 +605,9 @@ Some texts have a placeholder, such as `\{page}`, that the viewer replaces with 
 |`nextPage`
 |Next page
 
+|`page`
+|Page
+
 |`pageError`
 |Enter 1–\{pageCount}
 
@@ -498,6 +617,9 @@ Some texts have a placeholder, such as `\{page}`, that the viewer replaces with 
 |`zoomOut`
 |Zoom out
 
+|`zoom`
+|Zoom
+
 |`pageWidth`
 |Page width
 
@@ -506,6 +628,12 @@ Some texts have a placeholder, such as `\{page}`, that the viewer replaces with 
 
 |`document`
 |PDF document
+
+|`pageLabel`
+|Page \{page}
+
+|`loading`
+|Loading
 
 |`link`
 |Link
@@ -518,4 +646,13 @@ Some texts have a placeholder, such as `\{page}`, that the viewer replaces with 
 
 |`download`
 |Download
+
+|`sidebar`
+|Sidebar
+
+|`thumbnails`
+|Page thumbnails
+
+|`thumbnailLabel`
+|Page \{page}
 |===
