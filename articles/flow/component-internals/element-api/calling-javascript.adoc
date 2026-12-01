@@ -21,7 +21,7 @@ The other methods described on this page -- [methodname]`executeJs(String, Objec
 [role="since:com.vaadin:vaadin@V25.4"]
 == Declaring JavaScript in Java
 
-An interface annotated with [annotationname]`@JsDefinition` declares JavaScript that the build collects into the bundle. It also extends one of three marker interfaces, which decides what its methods declare: [interfacename]`JsInvokers`, covered in this section, for JavaScript that runs on an element when a method is called; [interfacename]`JsModuleInvokers` for JavaScript that runs on what a JavaScript module exports, called through [methodname]`Page.executeModuleJs(Class)`; or [interfacename]`JsSnippets` for JavaScript that's only passed on as a function (see <<#declaring-snippets,Declaring Snippets>>). An interface extends only one of them.
+An interface annotated with [annotationname]`@JsDefinition` declares JavaScript that the build collects into the bundle. It also extends one of the marker interfaces, which decides what its methods declare: [interfacename]`JsInvokers`, covered in this section, for JavaScript that runs on an element when a method is called; [since:com.vaadin:vaadin@V25.5]#[interfacename]`JsModuleInvokers` for JavaScript that runs on what a JavaScript module exports, called through [methodname]`Page.executeModuleJs(Class)`;# or [interfacename]`JsSnippets` for JavaScript that's only passed on as a function (see <<#declaring-snippets,Declaring Snippets>>). An interface extends only one of them.
 
 Call the declared JavaScript of a [interfacename]`JsInvokers` interface through [methodname]`Element.executeJs(Class)`, which hands out an implementation of the interface; calling a method of it schedules the JavaScript that the method declares.
 
@@ -169,22 +169,23 @@ The annotation can be repeated, and several annotations that name the same modul
 [source,java]
 ----
 @JsDefinitionImport(from = "./highlight.js", exports = "highlight")
-public interface HighlightJs extends JsInvokers {
+public interface HighlightMethods extends JsInvokers { // <1>
 
-    @JsExpression("highlight(this, $0)") // <1>
+    @JsExpression("highlight(this, $0)") // <2>
     void highlight(String term);
 }
 
 @JsDefinition
 @JsDefinitionImport(from = "./scroll.js", exports = "scrollToMatch")
-public interface SearchResultJs extends HighlightJs {
+public interface SearchResultJs extends HighlightMethods {
 
-    @JsExpression("scrollToMatch(this)") // <2>
+    @JsExpression("scrollToMatch(this)") // <3>
     void scrollToMatch();
 }
 ----
-<1> Sees `highlight`, also when called through [interfacename]`SearchResultJs`, but not `scrollToMatch`.
-<2> Sees `scrollToMatch`, but not `highlight`.
+<1> Only extended, never passed to [methodname]`executeJs(Class)`, so it doesn't need [annotationname]`@JsDefinition`.
+<2> Sees `highlight`, also when called through [interfacename]`SearchResultJs`, but not `scrollToMatch`.
+<3> Sees `scrollToMatch`, but not `highlight`.
 ====
 
 The module is loaded the first time a method of the declaring interface is called, not when the application starts, so a module that only some views need doesn't slow the others down; later calls reuse the loaded module. A [annotationname]`@JsModule` on the same interface is still loaded eagerly. Because the call waits for its modules, even ones already loaded, its JavaScript runs after the JavaScript of the calls that follow it in the same round trip, rather than in call order, and two calls that import different modules may run in either order. When a later call depends on what this one does, make it from the result of this one, for example by returning [classname]`PendingJavaScriptResult` and making the next call in its handler. Code that later calls rely on, such as the connector that a component sets up, is better called through an interface that extends [interfacename]`JsModuleInvokers`, whose modules are loaded with the view; it is called through [methodname]`Page.executeModuleJs(Class)` and names its module with a [annotationname]`@JsDefinitionImport` that imports no names.
@@ -200,7 +201,7 @@ An interface annotated with [annotationname]`@JsDefinition` that extends [interf
 
 A snippet isn't bound to an element, so get the implementation of its interface from [methodname]`JsSnippets.of(Class)` rather than from [methodname]`executeJs(Class)`. The implementation holds no state, so it can be kept in a constant and shared.
 
-An interface extends exactly one of [interfacename]`JsInvokers`, [interfacename]`JsModuleInvokers`, and [interfacename]`JsSnippets`. Passing a [interfacename]`JsSnippets` interface to [methodname]`executeJs(Class)`, or a [interfacename]`JsInvokers` interface to [methodname]`JsSnippets.of()`, is a compile error, since each method accepts only the matching marker type. A method whose return type doesn't match the kind the interface declares is refused with the method named.
+An interface extends exactly one of [interfacename]`JsInvokers`, [since:com.vaadin:vaadin@V25.5]#[interfacename]`JsModuleInvokers`,# and [interfacename]`JsSnippets`. Passing a [interfacename]`JsSnippets` interface to [methodname]`executeJs(Class)`, or a [interfacename]`JsInvokers` interface to [methodname]`JsSnippets.of()`, is a compile error, since each method accepts only the matching marker type. A method whose return type doesn't match the kind the interface declares is refused with the method named.
 
 The arguments of the Java call are captured and available in the expression as `$0`, `$1`, and so on. The expression is the body of the function, so it has to `return` a value if the caller expects one. The function takes no parameters of its own, unless the method is annotated with [annotationname]`@JsFunctionParameterNames`, which names the parameters that the caller passes to the function when it calls it.
 
