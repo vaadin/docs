@@ -51,10 +51,6 @@ For data without a SQL interface, compare the two approaches:
 |Queries read from the backend, subject to any caching in the adapter or client
 |The data as of the last refresh of the copy
 
-|Access rights
-|Some adapters can access the backend with the current user's credentials, so that the backend decides which rows each user gets
-|The backend's access rules don't apply to the copy. Copy only data that every user of the grid or the chart may see, or restrict access in the database that holds the copy
-
 |Several sources
 |Calcite can expose several sources as tables for queries that join or aggregate their data
 |Tables that are copied from several sources can be joined in the database
@@ -64,7 +60,7 @@ For data without a SQL interface, compare the two approaches:
 |A scheduled job that fills the copy, and a JDBC query executor
 |===
 
-Use <<#calcite,Calcite>> when a suitable built-in adapter can query the backend with the required performance and access controls. Check how the adapter performs with your data, as <<#check-queries,Check Paging and Query Performance>> describes. If no suitable adapter is available, compare the work of building a custom adapter with <<#database-copy,copying the data into a database>>. A custom adapter is small when it loads all the rows and lets Calcite do the rest. One that sends filters, sorting, and paging to the backend, as large data requires, takes much more work. A copy handles large data, because the database runs the whole query. It requires that the data can be refreshed periodically and queried independently of the original backend.
+Use <<#calcite,Calcite>> when a suitable built-in adapter can query the backend with the required performance. Check how the adapter performs with your data, as <<#check-queries,Check Paging and Query Performance>> describes. If no suitable adapter is available, compare the work of building a custom adapter with <<#database-copy,copying the data into a database>>. A custom adapter is small when it loads all the rows and lets Calcite do the rest. One that sends filters, sorting, and paging to the backend, as large data requires, takes much more work. A copy handles large data, because the database runs the whole query. It requires that the data can be refreshed periodically and queried independently of the original backend.
 
 
 [[calcite]]
@@ -190,7 +186,7 @@ Calcite's https://calcite.apache.org/docs/adapter.html#jdbc-connect-string-param
 
 The query executor takes the adapter's schema as an object. Calcite's documentation passes a model to the connection instead, and the connection creates the schema from it. That doesn't suit a query executor that opens a connection for each query. Every connection would create the schema again, and an adapter that creates a backend client for each schema would open a new client for each query.
 
-Create one schema for each set of backend credentials, which is a single schema when all users have the same access. Keep it in an object that outlives the views, such as a Spring bean, and reuse it for every query. For a built-in adapter, use the factory class and the settings of its model:
+Create the schema once. Keep it in an object that outlives the views, such as a Spring bean, and reuse it for every query. For a built-in adapter, use the factory class and the settings of its model:
 
 [source,java]
 ----
@@ -206,7 +202,7 @@ For a custom adapter, create an instance of your own schema class instead.
 
 A model can also declare views. They aren't part of the adapter's schema, so the snippet doesn't create them. Add them to each connection in [methodname]`openConnection()` instead, with a [classname]`ViewTable`.
 
-Configure the adapter and its backend credentials for read-only access to the data users may query. The query executor doesn't prevent writes: Calcite runs a write statement from the LLM when the adapter supports it. Follow the Controllers page's guidance on the scope of the schema description and on error messages.
+Configure the adapter and its backend credentials for read-only access. The query executor doesn't prevent writes: Calcite runs a write statement from the LLM when the adapter supports it. Follow the Controllers page's guidance on the scope of the schema description and on error messages.
 
 
 [[describe-schema]]
@@ -222,7 +218,7 @@ Even with the Babel parser, some names such as `date` and `order` require double
 [[use-the-query-executor]]
 === Use the Query Executor
 
-Create the query executor in the view, with the schema for the current user's backend credentials, and pass it to a [classname]`GridAiController` or a [classname]`ChartAiController`:
+Create the query executor in the view and pass it to a [classname]`GridAiController` or a [classname]`ChartAiController`:
 
 [source,java]
 ----
@@ -232,9 +228,9 @@ var controller = new GridAiController(grid, queryExecutor);
 
 Attach the controller to the orchestrator as described on <<{articles}/flow/ai-support/ai-powered-grid#,AI-Powered Grid>> and <<{articles}/flow/ai-support/ai-powered-chart#,AI-Powered Chart>>.
 
-A schema can hold backend credentials and cached data specific to one user. Share a schema between users only when every user may see the same data. A Calcite schema isn't serializable. If your application serializes sessions, give the query executor a serializable way to look the schema up, such as a [interfacename]`SerializableSupplier`, instead of the schema itself.
+A Calcite schema isn't serializable. If your application serializes sessions, give the query executor a serializable way to look the schema up, such as a [interfacename]`SerializableSupplier`, instead of the schema itself.
 
-The controllers call the query executor concurrently and from background threads, where the user's session and security context aren't available. The <<{articles}/flow/ai-support/controllers#database-provider,Query Executor>> section of the Controllers page describes this. Capture the user's credentials when the view creates the query executor and selects its schema, instead of looking them up during a query.
+The controllers call the query executor concurrently and from background threads, where the user's session and security context aren't available. The <<{articles}/flow/ai-support/controllers#database-provider,Query Executor>> section of the Controllers page describes this.
 
 
 [[check-queries]]
@@ -244,7 +240,7 @@ The grid uses [methodname]`executeQuery(String query, QueryPage page)` and [meth
 
 Check that the adapter https://calcite.apache.org/docs/adapter.html#pushing-operations-down-to-your-table[sends] the grid's sorting, paging, and counting to the backend. The backend's query log shows which of them reach it. A table that only implements [interfacename]`ScannableTable` sends nothing: Calcite scans it for each query. If a scan loads all the rows from the backend, cache them for a short time. Override the query executor's paging and counting methods when the backend can perform them more efficiently.
 
-A grid render can query the backend several times: for a sample row, for the row count, and for each page. The chart calls [methodname]`executeQuery(String query)` for each series query and receives its full result. Queries also run when the LLM proposes them for validation. Account for these repeated calls when choosing an adapter and any caching. Keep caches scoped to the user's access rights.
+A grid render can query the backend several times: for a sample row, for the row count, and for each page. The chart calls [methodname]`executeQuery(String query)` for each series query and receives its full result. Queries also run when the LLM proposes them for validation. Account for these repeated calls when choosing an adapter and any caching.
 
 Test the query executor directly with SQL before involving an LLM. Include joins, aggregates with and without `GROUP BY`, grouping by a function, sorted and unsorted pages, and counts. In the conditions, cover date and decimal comparisons, date arithmetic, `<>`, and `LIKE`. Compare the returned rows with data read from the backend directly, because a mistranslated query can run without an error. Check the work the backend performs as well.
 
@@ -253,8 +249,6 @@ Test the query executor directly with SQL before involving an LLM. Include joins
 == Copy the Data into a Database
 
 The application can keep a copy of the data in a database and let the database run the LLM's SQL. Queries then run independently of the original backend, and the application controls when to refresh the copy. The trade-off is that the grid and the chart show the data as of the last refresh of the copy.
-
-The copy doesn't carry over the access rights of the backend either. One account reads the backend to fill the copy. If the query executor then reads the copy with one database account for all users, every user of the grid or the chart can query all its rows. In that case, copy only data that all these users may see.
 
 Any database with a JDBC driver can hold the copy, such as a schema of its own in the database the application already uses, or an embedded database.
 
