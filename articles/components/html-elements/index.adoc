@@ -125,7 +125,22 @@ video.addSource("/intro.mp4", "video/mp4");
 video.setPoster("/intro-poster.jpg");
 ----
 
-Both players show the browser's playback controls by default. Hide them with [methodname]`setControlsVisible(false)` only when the application drives the playback itself, such as for a muted background video or a sound the application plays on its own -- otherwise nothing on the page starts the playback. `Media` also provides [methodname]`setAutoplay(boolean)`, [methodname]`setLoop(boolean)`, and [methodname]`setMuted(boolean)`, as well as [methodname]`setPreload(Media.Preload)`, a hint for how much of the file the browser should fetch before playback is requested: `AUTO`, `METADATA`, or `NONE`. Browsers block autoplay with sound until the visitor has interacted with the site, so a player with an audio track only starts on its own when [methodname]`setMuted(true)` is called in addition to [methodname]`setAutoplay(true)`. On an iPhone, Safari also opens a `Video` in full screen when playback starts, and doesn't autoplay it at all, unless [methodname]`setPlaysInline(true)` is called -- a background video or any other `Video` meant to stay part of the page needs it. Desktop browsers always play inline. `Video` additionally accepts a [methodname]`setPoster(String)` image, shown while the video is downloading and before it's first played.
+Both players show the browser's playback controls by default. Hide them with [methodname]`setControlsVisible(false)` when something else starts the playback instead: [methodname]`play()` from the server, such as from the click listener of a button, or [methodname]`setAutoplay(boolean)`, such as for a muted background video. `Media` also provides [methodname]`setLoop(boolean)` and [methodname]`setMuted(boolean)`, as well as [methodname]`setPreload(Media.Preload)`, a hint for how much of the file the browser should fetch before playback is requested: `AUTO`, `METADATA`, or `NONE`. Browsers block autoplay with sound until the visitor has interacted with the site, so a player with an audio track only starts on its own when [methodname]`setMuted(true)` is called in addition to [methodname]`setAutoplay(true)`. On an iPhone, Safari also opens a `Video` in full screen when playback starts, and doesn't autoplay it at all, unless [methodname]`setPlaysInline(true)` is called -- a background video or any other `Video` meant to stay part of the page needs it. Desktop browsers always play inline. `Video` additionally accepts a [methodname]`setPoster(String)` image, shown while the video is downloading and before it's first played.
+
+An application can also drive the player from the server. [methodname]`play()` starts the playback, or resumes it where it was paused, and a player that has reached the end starts over from the beginning. Browsers only let a player with sound start after an interaction of the visitor, so call it from a click listener, such as of a play button; Safari only allows it for a few seconds after the click, so a slow server round trip can make it refuse. A muted player, or one the visitor has already started once, can be started at any time, such as for moving on to the next item of a playlist when one ends. [methodname]`play(SerializableConsumer)` reports a refusal to its callback instead of ignoring it, typically as `NOT_ALLOWED`. [methodname]`pause()` pauses the playback, [methodname]`seek(Duration)` moves the position, and [methodname]`load()` makes the player load its sources again -- the browser otherwise keeps playing the old ones until the player is re-created or loaded.
+
+[methodname]`playbackStateSignal()` returns a read-only signal that follows whether the player is playing, whether the playback was started by [methodname]`play()` from the server, by the visitor through the browser's own controls, or by autoplay. It's `UNKNOWN` while the component isn't attached and until the browser has reported its state, `PAUSED` or `PLAYING` while stopped or playing, and `ENDED` once the position reaches the end of the recording.
+
+[source,java]
+----
+NativeButton playIntro = new NativeButton("Play intro",
+        event -> video.play(error -> showError(error.code())));
+Signal.effect(video, () -> {
+    if (video.playbackStateSignal().get() == PlaybackState.ENDED) {
+        showReplayButton();
+    }
+});
+----
 
 A source, or a video's poster, can be served by a <<{articles}/flow/advanced/downloads#,[classname]`DownloadHandler`>> instead of coming from a URL of its own, which is the way to use a file the application produces rather than one available at a static address:
 
