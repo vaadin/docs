@@ -113,30 +113,34 @@ When the JavaScript isn't about a particular element, declare it the same way an
 
 [annotationname]`@JsDefinitionImport`, placed next to [annotationname]`@JsDefinition` on an interface that extends [interfacename]`JsInvokers`, gives an expression names from a JavaScript module to call, without the module publishing them on `window`:
 
-.Importing a module's namespace and calling it from an expression
+.Importing a named export and calling it from an expression
 [example]
 ====
 [source,java]
 ----
 @JsDefinition
-@JsDefinitionImport(from = "./gridConnector.js", namespace = "connector")
-public interface GridConnectorJs extends JsInvokers {
+@JsDefinitionImport(from = "./highlight.js", exports = "highlight")
+public interface HighlightJs extends JsInvokers {
 
-    @JsExpression("connector.initLazy(this)")
-    void initLazy();
+    @JsExpression("highlight(this, $0)")
+    void highlight(String term);
 }
 ----
 ====
 
-The attributes name what is imported, the same way the parts of a JavaScript `import` statement do: [methodname]`defaultExport()` names the default export, [methodname]`namespace()` imports the whole module under one name, and [methodname]`exports()` lists named exports, each kept under its own name. `@JsDefinitionImport(from = "./my.js", defaultExport = "a", namespace = "b", exports = {"c", "d"})` gives the expression what `import a, { c, d }, * as b from "./my.js"` would. At least one of the three has to be given; a module that's only loaded for its side effects is declared with [annotationname]`@JsModule` instead.
+The attributes name what is imported, the same way the parts of a JavaScript `import` statement do: [methodname]`defaultExport()` names the default export, [methodname]`namespace()` imports the whole module under one name, and [methodname]`exports()` lists named exports, each kept under its own name. `@JsDefinitionImport(from = "./my.js", defaultExport = "a", namespace = "b", exports = {"c", "d"})` gives the expression what `import a, { c, d }, * as b from "./my.js"` would. The attributes are optional and can be combined, but at least one name has to be given; a module that's only loaded for its side effects is declared with [annotationname]`@JsModule` instead.
 
-[methodname]`from()` is resolved the same way as [methodname]`JsModule.value()`: a path starting with `./` names a file in the project's frontend folder or in a jar's `META-INF/frontend`, and any other path names an npm package. The annotation can be repeated, and several annotations that name the same module share one `import()`. The imports belong to the interface that declares them: a method inherited from another interface sees the imports of the interface that declares the method, not those of the interface it's called through.
+The default export is reached through [methodname]`defaultExport()`, or as `default` of the [methodname]`namespace()`. A named export keeps its name and can't be renamed, so when two modules export the same name, import one of them as a namespace instead.
 
-The module is loaded the first time a method of the declaring interface is called, not when the application starts, so a module that only some views need doesn't slow the others down; later calls reuse the loaded module. Because the call waits for its modules, even ones already loaded, its JavaScript runs after the JavaScript of the calls that follow it in the same round trip, rather than in call order, and two calls that import different modules may run in either order. When a later call depends on what this one does, make it from the result of this one, for example by returning [classname]`PendingJavaScriptResult` and making the next call in its handler.
+[methodname]`from()` is resolved the same way as [methodname]`JsModule.value()`: a path starting with `./` names a file in the project's frontend folder or in a jar's `META-INF/frontend`, and any other path names an npm package or a file in one. When the build can't find the file that a `./` path names, it fails, as it does for a missing [annotationname]`@JsModule` file, with an error that names the annotated interface, the methods that use the import, and the module. An npm package isn't looked for in advance: when it isn't installed, the frontend build fails on it.
 
-The imported names are given to the expression as parameters, so each one has to be a JavaScript identifier that isn't a reserved word, and not `$0`, `$1`, &hellip;, or `$executionContext`. A name can be declared only once by the imports of an interface, though the expression itself can declare a `let`, `const`, or `class` with the same name, which then hides the import instead of causing a conflict. Because the expression runs in a function of its own, `arguments` inside it holds the imported values rather than the arguments of the call.
+The annotation can be repeated, and several annotations that name the same module load it as one module. The imports belong to the interface that declares them: a method inherited from another interface sees the imports of the interface that declares the method, not those of the interface it's called through.
 
-[annotationname]`@JsDefinitionImport` is refused on an interface that declares no method of its own, since the imports only reach the methods the annotated interface declares itself, and on a [interfacename]`JsSnippets` interface, since its functions aren't asynchronous and can't wait for a module to load. On a class, the annotation is ignored and logged as a build error instead of failing the build.
+The module is loaded the first time a method of the declaring interface is called, not when the application starts, so a module that only some views need doesn't slow the others down; later calls reuse the loaded module. A [annotationname]`@JsModule` on the same interface is still loaded eagerly. Because the call waits for its modules, even ones already loaded, its JavaScript runs after the JavaScript of the calls that follow it in the same round trip, rather than in call order, and two calls that import different modules may run in either order. When a later call depends on what this one does, make it from the result of this one, for example by returning [classname]`PendingJavaScriptResult` and making the next call in its handler. Code that later calls rely on, such as the connector that a component sets up, is better called through an interface that extends [interfacename]`JsModuleInvokers`, whose modules are loaded with the view.
+
+The imported names are given to the expression as parameters, so each one has to be a JavaScript identifier that isn't a reserved word, such as `default` or `this`, and not `$0`, `$1`, &hellip;, which name the arguments of the call, or `$executionContext`, which Flow reserves. A name can be declared only once by the imports of an interface. Because the expression runs in a function of its own, `arguments` inside it holds the imported values rather than the arguments of the call; use `$0`, `$1`, &hellip; instead.
+
+The annotation applies to an interface whose methods are called through a definition that extends [interfacename]`JsInvokers` or [interfacename]`JsModuleInvokers`: the definition itself or an interface it extends. The imports only reach the methods that the annotated interface declares itself, so an interface that declares no method of its own, such as a definition that only inherits its methods, is refused; annotate the interface that declares the methods instead. The annotation is also refused on a [interfacename]`JsSnippets` interface, since its functions aren't asynchronous and can't wait for a module to load, and on an interface annotated with [annotationname]`@JsStringFallback`, since a string expression can't name anything from a module. On a class, the annotation stops the build with an error that names the class. An optimized production build checks only the classes that the application reaches, as it does for definitions.
 
 [[declaring-snippets]]
 === Declaring Snippets
