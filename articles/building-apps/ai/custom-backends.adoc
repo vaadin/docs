@@ -52,7 +52,7 @@ For data without a SQL interface, compare the two approaches:
 |The data as of the last refresh of the copy
 
 |Access rights
-|The adapter can access the backend with the current user's credentials, so that the backend decides which rows each user gets
+|Some adapters can access the backend with the current user's credentials, so that the backend decides which rows each user gets
 |The backend's access rules don't apply to the copy. Copy only data that every user of the grid or the chart may see, or restrict access in the database that holds the copy
 
 |Several sources
@@ -179,11 +179,11 @@ public class CalciteQueryExecutor implements QueryExecutor {
 }
 ----
 <1> A description of example tables. Replace it with one for the tables of your adapter, as described in <<#describe-schema,Describe the Schema for the LLM>>.
-<2> Calcite rejects a query that ends with a semicolon, and LLMs often write one.
+<2> Calcite rejects a query that ends with a semicolon, and an LLM may write one.
 <3> Calcite reports SQL parse and validation errors as a [classname]`SqlParseException` or a [classname]`CalciteContextException` in the cause chain of the [classname]`SQLException`. Their messages describe the problem in the SQL, so the query executor relays them in a [classname]`ToolException` for the LLM to correct its query. The message of the [classname]`SQLException` itself can include the error text of your backend, so other failures get a generic message.
-<4> A workaround for adapters that report a failure as an [classname]`AssertionError`, for example an operation that they can't translate. The error handling of the controllers covers only exceptions.
+<4> Some failures arrive as an [classname]`AssertionError` instead of an exception. The error handling of the controllers covers only exceptions.
 <5> Lets queries name tables and columns without quotes. Calcite's default converts unquoted names to upper case and matches names case-sensitively. A query for `products` then doesn't find a table of that name. `MYSQL_ANSI` matches names in any case. A query that sorts the grid's rows has the sort columns in double quotes, and `MYSQL_ANSI` reads those as names.
-<6> Accepts SQL that LLMs often write and that Calcite rejects by default, such as grouping by a column alias or position, and `!=`. By default, Calcite also pads the string literals of a `CASE` or `UNION` with spaces to the same length. A label `'low'` next to `'higher'` gets three trailing spaces and no longer equals a column value. This setting turns the padding off.
+<6> Accepts SQL that an LLM may write and that Calcite rejects by default, such as grouping by a column alias or position, and `!=`. By default, Calcite also pads the string literals of a `CASE` or `UNION` with spaces to the same length. A label `'low'` next to `'higher'` gets three trailing spaces and no longer equals a column value. This setting turns the padding off.
 <7> LLMs often use SQL keywords such as `value` or `year` as column aliases. Calcite's Babel parser accepts many of them as names.
 <8> Adds the adapter's schema to the connection and makes it the default schema, so that queries can name its tables without a prefix.
 
@@ -201,11 +201,11 @@ Schema adapterSchema = schemaFactory.create(rootSchema, "backend",
 rootSchema.add("backend", adapterSchema);
 ----
 
-Here, `schemaFactory` is an instance of the class in the model's `factory` field: the `INSTANCE` constant of that class if it has one, and a new instance otherwise. The `settings` variable is a `Map<String, Object>` with the entries of the model's `operand` field. The root schema in the snippet is a separate one, not the root schema of a connection. The factory requires it as the parent of the schema it creates. Some adapters look their schema up in it by name, so add the schema to it, and use the same name as the query executor, `backend` in the listing. Calcite makes the same calls when a connection reads a model.
+Here, `schemaFactory` is an instance of the class in the model's `factory` field: the `INSTANCE` constant of that class if it has one, and a new instance otherwise. The `settings` variable is a `Map<String, Object>` with the adapter's settings, such as the entries of the model's `operand` field. The root schema in the snippet is a separate one, not the root schema of a connection. The factory requires it as the parent of the schema it creates. Some adapters look their schema up in it by name, so add the schema to it, and use the same name as the query executor, `backend` in the listing. Calcite makes similar calls when a connection reads a model.
 
 For a custom adapter, create an instance of your own schema class instead.
 
-A model can also declare views. They aren't part of the adapter's schema, so the snippet doesn't create them. Add each view in [methodname]`openConnection()` instead: create it from the view's SQL with [methodname]`ViewTable.viewMacro()` and add it to the root schema of the connection.
+A model can also declare views. They aren't part of the adapter's schema, so the snippet doesn't create them. Add them to each connection in [methodname]`openConnection()` instead, with a [classname]`ViewTable`.
 
 Configure the adapter and its backend credentials for read-only access to the data users may query. The query executor doesn't prevent writes: Calcite runs a write statement from the LLM when the adapter supports it. Follow the Controllers page's guidance on the scope of the schema description and on error messages.
 
@@ -215,7 +215,7 @@ Configure the adapter and its backend credentials for read-only access to the da
 
 The text that [methodname]`getSchema()` returns is all the LLM knows about your data. Follow the general advice on the <<{articles}/flow/ai-support/controllers#database-provider,Controllers>> page. Describe the tables and columns exposed by the adapter, their relationships, and any restrictions that affect queries.
 
-Name Apache Calcite as the SQL dialect and use its https://calcite.apache.org/docs/reference.html[SQL reference] for syntax and types. Tell the LLM how to write date and timestamp literals, as the query executor above does.
+Name Apache Calcite as the SQL dialect and use its https://calcite.apache.org/docs/reference.html[SQL reference] for syntax and types. Tell the LLM how to write date and timestamp literals in a form that your adapter handles.
 
 Even with the Babel parser, some names such as `date` and `order` require double quotes. This applies to column names and to aliases chosen by the LLM. Also avoid column names that are SQL functions written without parentheses, such as `user` or `current_date`. An unquoted `SELECT user FROM tickets` returns the function's value instead of the column. Rename these columns in the exposed schema or tell the LLM to quote them.
 
