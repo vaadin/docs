@@ -41,11 +41,11 @@ Uploading a file whose name matches one that is still pending, that is, uploaded
 [[uploads-in-progress]]
 == Uploads in Progress
 
-A prompt sent while a file is still uploading would reach the LLM without the file. While a file is uploading to the file receiver, the orchestrator therefore ignores a message submitted from the input and a [methodname]`prompt(message)` call, and logs a warning. A Message Input has already cleared its field by then, so the text of the ignored message is lost. The file stays in the upload list and goes with the next prompt.
+A prompt sent while a file is still uploading would reach the LLM without the file. With an [classname]`Upload` or [classname]`UploadManager` as the file receiver, the orchestrator therefore <<component-interfaces#disabling-submit,disables submitting>> on the input until the upload has finished. For the browser to show this during the upload, enable <<index#server-push,server push>> or polling with [methodname]`UI.setPollInterval()`. Without push or polling, the browser may show the input as enabled during the upload, and the user can still send a message. An application that has push enabled for streaming needs nothing more.
 
-With an [classname]`Upload` or [classname]`UploadManager`, the orchestrator also <<component-interfaces#disabling-submit,disables submitting>> on the input during the upload, so the user can't send the message in the first place. Without server push or polling, the change may not reach the browser during the upload. See <<index#server-push,Server Push>>. A custom [classname]`AiFileReceiver` reports an upload in progress through [methodname]`isUploading()`, but the orchestrator doesn't disable submitting for it.
+With a custom [classname]`AiFileReceiver`, the orchestrator doesn't disable submitting during an upload. Override [methodname]`isUploading()` in the receiver to return `true` while a file is uploading, so that the orchestrator can ignore a prompt instead of sending it without the file.
 
-A [methodname]`prompt(message, attachments)` call still goes through, because it doesn't take attachments from the file receiver.
+The orchestrator ignores a prompt that arrives during an upload, whether it comes from the input or from a [methodname]`prompt(message)` call, and logs a warning. The file stays in the upload list and goes with the next prompt. A [methodname]`prompt(message, attachments)` call still goes through, because it doesn't take attachments from the file receiver.
 
 
 == Persisting Attachments
