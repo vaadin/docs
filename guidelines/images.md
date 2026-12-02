@@ -74,10 +74,12 @@ to get the size the reader sees.
 
 - **Font**: `font-family="Helvetica Neue, Helvetica, Arial, sans-serif"` on the
   root `svg` element. Use `Menlo, DejaVu Sans Mono, monospace` only for code,
-  such as an annotation or a file name.
+  such as an annotation or a file name. Neither reference example has code; the
+  monospace font comes from `architecture/images/component-architecture.svg`.
 - **Sizes**: 30 for the title of a region, and 28 for a region nested inside
   two others. 28 for the label of a box; when a label does not fit its box, go
-  down to 25 rather than widening the box beyond its neighbors. A label that
+  down step by step to no less than 25 (`request-flow.svg` uses 27, `mvp.svg`
+  25) rather than widening the box beyond its neighbors. A label that
   wraps onto a second line keeps its size on both lines. 22 for a secondary
   note under a label, and 22–25 for an annotation next to an arrow or a region.
   Do not go below 22.
@@ -171,7 +173,9 @@ the reader needs, explain it in the text of the page.
   30 pixels between a box and the edge of its region, and put the title of the
   region at the top center.
 - **Dashed regions**: reserve a dashed stroke (`stroke-dasharray="18 12"`) for
-  things that do not exist at runtime, such as the build.
+  things that do not exist at runtime, such as the build. Neither reference
+  example has one; the value comes from
+  `architecture/images/component-architecture.svg`.
 - **Background**: leave the background transparent, or fill it with
   `#FFFFFF`. Do not use any other background color.
 
