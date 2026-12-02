@@ -68,6 +68,28 @@ include::{root}/frontend/demo/component/grid/react/grid-multi-select-mode.tsx[re
 endif::[]
 --
 
+[[select-all]]
+=== Select All with Lazy Data
+
+By default, Grid shows the _Select All_ checkbox only for in-memory data. With a lazy data provider, the header cell of the selection column is empty. In Lit and React, the checkbox can't be shown when a `dataProvider` is used.
+
+In Flow, set the visibility of the checkbox with [methodname]`setSelectAllCheckboxVisibility()` on the [classname]`GridMultiSelectionModel`:
+
+[source,java]
+----
+GridMultiSelectionModel<Person> selectionModel =
+        (GridMultiSelectionModel<Person>) grid
+                .setSelectionMode(Grid.SelectionMode.MULTI);
+selectionModel.setSelectAllCheckboxVisibility(
+        GridMultiSelectionModel.SelectAllCheckboxVisibility.VISIBLE);
+----
+
+`VISIBLE` shows the checkbox for a lazy data provider only when Grid knows the item count, for example when a count callback is provided. With an unknown item count, the checkbox stays hidden even then. When the user selects all rows, Grid fetches every item from the backend into server memory.
+
+`DEFAULT` shows the checkbox only for in-memory data, and `HIDDEN` never shows it.
+
+Conditional selection hides the checkbox in every case. See <<#conditional-selection,Conditional Selection>>.
+
 === Range Selection
 
 In addition to selecting rows individually, you may want to allow users to select or deselect a range of rows using kbd:[Shift] + Click. Since there are a variety ways for range selection, Grid provides the necessary event, `item-toggle` to create your own implementation. This event provides information about the toggled row, its selection state, and whether the user was holding kbd:[Shift] during the toggle.
@@ -162,9 +184,9 @@ selectionModel.setSelectionColumnFrozen(true);
 
 === Selecting Rows by Clicking
 
-In multi-select mode, clicking a row doesn't change its selection by default. In Lit and React, set `autoSelect` on the selection column to let users toggle the selection by clicking anywhere on a row.
+In multi-select mode, clicking a row doesn't change its selection by default. To let users toggle the selection by clicking anywhere on a row, [since:com.vaadin:vaadin@V25.4]#call [methodname]`setSelectOnItemClick(true)` on the [classname]`GridMultiSelectionModel` in Flow#. In Lit and React, set `autoSelect` on the selection column.
 
-In Flow, add an item click listener that selects or deselects the clicked item. Programmatic selection ignores the <<#conditional-selection,conditional selection>> predicate, so the listener [since:com.vaadin:vaadin@V25.4]#checks it with `isItemSelectable()`# before changing the selection.
+Clicking a row that isn't selected selects it, and clicking a selected row deselects it. Pressing kbd:[Space] on a focused row works like a click. Clicking focusable content in a cell, such as a button or a text field, doesn't change the selection. Neither does clicking a row that the <<#conditional-selection,conditional selection>> predicate doesn't allow to be selected.
 
 [.example]
 --
@@ -179,19 +201,10 @@ In Flow, add an item click listener that selects or deselects the clicked item. 
 [source,java]
 ----
 <source-info group="Flow"></source-info>
-grid.setSelectionMode(Grid.SelectionMode.MULTI);
-
-grid.addItemClickListener(event -> {
-    Person person = event.getItem();
-    if (!grid.isItemSelectable(person)) {
-        return;
-    }
-    if (grid.getSelectionModel().isSelected(person)) {
-        grid.deselect(person);
-    } else {
-        grid.select(person);
-    }
-});
+Grid<Person> g = new Grid<>();
+g.setSelectionMode(SelectionMode.MULTI);
+GridMultiSelectionModel<Person> selectionModel = (GridMultiSelectionModel<Person>)g.getSelectionModel();
+selectionModel.setSelectOnItemClick(true);
 ----
 [source,tsx]
 ----

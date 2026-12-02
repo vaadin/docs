@@ -16,7 +16,9 @@ in.
 
 Put new how-to content in `articles/building-apps`, not in `articles/flow`.
 `articles/flow` is the Reference Guide, the reference documentation of the
-framework for both Flow views and React views.
+framework for both Flow views and React views. Content about setting up or
+using AI coding agents with Vaadin goes in `articles/agentic-development`,
+both how-to and reference.
 
 Search for the topic before adding a page or a section. When it is already
 covered, extend that page or link to it instead of explaining it again.
@@ -40,7 +42,9 @@ class that implements it: "Security Configuration", not
 Keep the `index.adoc` of a section to a short introduction of the area and a
 list of its topics. Put setup instructions on a page of their own. Put
 configuration that applies to one kind of application, such as a Spring or a
-plain servlet application, in the section for that kind.
+plain servlet application, in the section for that kind. A component's
+`index.adoc` is the component page, not a section overview: it documents the
+component's features, as `guidelines/component-pages.md` describes.
 
 Show the common path on a getting-started or setup page: the standard entry
 points and the defaults. Give optional and advanced APIs sections of their own,
@@ -173,7 +177,7 @@ Comment arguments whose meaning is not obvious from the call, such as `null`
 passed for a filter.
 
 Run `mvn spotless:apply` after changing Java examples and `npm run lint` after
-changing TypeScript examples. `mvn compile` must pass.
+changing TypeScript examples. `mvn test` must pass.
 
 ## Images & Diagrams
 
