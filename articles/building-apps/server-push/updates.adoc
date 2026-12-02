@@ -15,16 +15,16 @@ Such errors are by nature hard to discover and fix, since they often occur rando
 
 There are two ways to push these updates:
 
-* For *state-driven* updates, use <</flow/ui-state#,signals>>. Signals are thread-safe and update any bound components automatically, so you don't have to lock the session yourself. This is the recommended approach for most cases, and the one this page leads with.
+* For *state-driven* updates, use <<{articles}/flow/ui-state#,signals>>. Signals are thread-safe and update any bound components automatically, so you don't have to lock the session yourself. This is the recommended approach for most cases, and the one this page leads with.
 * For *imperative* updates — such as adding or removing components, or calling component methods that aren't expressed as state — lock the session manually with the `UI.access()` method. Understanding `UI.access()` also helps you understand what signals do for you under the hood.
 
 [NOTE]
-The examples on this page only work with push enabled. This applies to signal-driven updates as well: when a signal is changed from a background thread, push is what delivers the change to the browser. For information about how to enable push, see the <<index.adoc#,Server Push>> documentation page.
+The examples on this page only work with push enabled. This applies to signal-driven updates as well: when a signal is changed from a background thread, push is what delivers the change to the browser. For information about how to enable push, see the <<index#,Server Push>> documentation page.
 
 
 == Pushing State with Signals
 
-A <</flow/ui-state#,signal>> holds a piece of UI state. When you bind a component to a signal, the component updates itself whenever the signal's value changes — no matter which thread made the change. Signals are thread-safe and synchronize with the UI internally, so you don't need to call `UI.access()`, and you don't need to capture the `UI` instance in advance.
+A <<{articles}/flow/ui-state#,signal>> holds a piece of UI state. When you bind a component to a signal, the component updates itself whenever the signal's value changes — no matter which thread made the change. Signals are thread-safe and synchronize with the UI internally, so you don't need to call `UI.access()`, and you don't need to capture the `UI` instance in advance.
 
 Just as importantly, bindings are tied to the component lifecycle: a binding is active only while the component is attached, and it's removed automatically when the component is detached. This means there's no listener to unsubscribe and no `UI` reference left dangling, so the whole class of memory leaks described later on this page doesn't arise.
 
@@ -35,7 +35,7 @@ Hold the state that the background job produces in a signal, and bind a componen
 
 [source,java]
 ----
-public class JobView extends VerticalLayout {
+class JobView extends VerticalLayout {
     private final ValueSignal<String> status = new ValueSignal<>("Idle");
 
     public JobView(MyService myService) {
@@ -55,7 +55,7 @@ public class JobView extends VerticalLayout {
 
 === Broadcasting to All Users
 
-For state that several users share, put a <</flow/ui-state#,shared signal>> in a Spring bean and let the view bind to it. A singleton bean shares one signal instance across the whole application, so a change made by one user — or by a background thread — is pushed to every connected user that's bound to it:
+For state that several users share, put a <<{articles}/flow/ui-state#,shared signal>> in a Spring bean and let the view bind to it. A singleton bean shares one signal instance across the whole application, so a change made by one user — or by a background thread — is pushed to every connected user that's bound to it:
 
 [source,java]
 ----
@@ -65,7 +65,7 @@ public class ChatMessages {
             new SharedListSignal<>(String.class);
 
     public SharedListSignal<String> messages() {
-        return messages;
+        return messages.asReadonly(); // <1>
     }
 
     public void post(String message) {
@@ -73,12 +73,13 @@ public class ChatMessages {
     }
 }
 ----
+<1> Views can read the messages, but only [methodname]`post()` can add them.
 
 The view binds its component list to the shared signal with [methodname]`bindChildren()`:
 
 [source,java]
 ----
-public class ChatView extends VerticalLayout {
+class ChatView extends VerticalLayout {
     public ChatView(ChatMessages chatMessages) {
         VerticalLayout list = new VerticalLayout();
         list.bindChildren(chatMessages.messages(), messageSignal -> {
@@ -102,7 +103,11 @@ public class ChatView extends VerticalLayout {
 When any user calls `post()`, every open `ChatView` receives the new message. Compare this with the manual approach described in <<#avoiding-memory-leaks,Avoiding Memory Leaks>> below: there's no event bus to subscribe to, no `UI.access()`, and no detach handler to unsubscribe. The signal lives in the bean, so its lifetime is the bean's lifetime, and each view's binding is cleaned up automatically on detach.
 
 [NOTE]
-Use a `@Component` singleton for application-wide state, or a `@VaadinSessionScope` bean for state shared between the tabs of a single user. For more on scoping signals, see <</flow/ui-state/shared-signals#signal-scope-patterns,Signal Scope Patterns>>.
+Use a `@Component` singleton for application-wide state, or a `@VaadinSessionScope` bean for state shared between the tabs of a single user. For more on scoping signals, see <<{articles}/flow/ui-state/shared-signals#signal-scope-patterns,Signal Scope Patterns>>.
+
+.Running Several Application Instances
+[IMPORTANT]
+A singleton bean exists once per JVM. If you run several instances of your application behind a load balancer, each instance has its own `ChatMessages` bean and its own signal. A message posted on one instance doesn't reach the users connected to the other instances. To broadcast across instances, publish the messages through an external system, such as a message broker, and let each instance feed them into its own signal.
 
 
 === Highlighting Background Changes
@@ -119,7 +124,7 @@ price.bindText(priceSignal.map(p -> "$" + p))
         }
     });
 ----
-<1> [methodname]`isBackgroundChange()` returns `true` when the change came from another session or a background thread. See <</flow/ui-state/effects-computed#,Effects and Computed Signals>> for details.
+<1> [methodname]`isBackgroundChange()` returns `true` when the change came from another session or a background thread. See <<{articles}/flow/ui-state/effects-computed#,Effects and Computed Signals>> for details.
 
 
 == Pushing Manually With UI.access()
@@ -158,13 +163,7 @@ ui.access(() -> {
 
 === Getting the UI Instance
 
-Before you can call `access()`, you need to get the `UI` instance. You'd typically use `Component.getUI()` or `UI.getCurrent()` for this. However, both are problematic when it comes to server push.
-
-`Component.getUI()` is not thread-safe, which means you should only call it while the user session is locked. Therefore, you can't use it to call `access()`.
-
-`UI.getCurrent()` only returns a non-`null` value when the current thread owns the session lock. When called from a background thread, it returns `null`. Therefore, you can't use it either to call `access()`.
-
-Whenever you're planning to use server push, you have to get a hold of the `UI` instance while the user session is locked. This typically happens right before you start your background thread.
+Before you can call `access()`, you need to get the `UI` instance. A background thread can't look it up itself, so get it while the user session is locked. This typically happens right before you start your background thread. For why `UI.getCurrent()` and `Component.getUI()` don't work in the background thread, see <<{articles}/flow/advanced/server-push#push.access.ui,Getting the UI Instance>> in the reference.
 
 Below is an example of a button click listener that starts a background thread:
 
@@ -213,11 +212,7 @@ var subscription = myEventBus.subscribe((message) -> ui.access(() -> {
 }));
 ----
 
-In cases like these, you should consider using `UI.accessLater()`, instead of `UI.access()`.
-
-`UI.accessLater()` exists in two versions: one that wraps a `SerializableRunnable`; and another that wraps a `SerializableConsumer`. It stores the `UI` instance, and runs the wrapped delegate inside a call to `UI.access()`.
-
-It also takes a second parameter, which is a _detach handler_. The detach handler is a `Runnable` that runs if the `UI` has been detached when `UI.access()` is called. The detach handler can be `null` if no special actions are needed.
+In cases like these, you should consider using `UI.accessLater()`, instead of `UI.access()`. It wraps your update in a callback that runs it through `UI.access()`, and you can pass that callback to the job or the event bus as it is. For its two variants, and for the detach handler that it takes as its second argument, see <<{articles}/flow/advanced/server-push#push.access.later,Callbacks That Update the UI>> in the reference.
 
 Rewritten with `accessLater()`, the thread completion example becomes this:
 
@@ -276,32 +271,17 @@ When you know events are coming no faster than two to four events per second, yo
 The buffering duration depends on the size of the UI update, and the network latency. In some applications, you may need to use a longer buffer duration. In others, a shorter one might work. You should try various durations to see what's best for your application.
 
 
+[role="since:com.vaadin:vaadin@V25.3"]
+== Updates That Never Arrive
+
+Flooding is one failure. A client that receives nothing is another. A job can keep updating a UI whose browser isn't receiving the updates, such as a tab on a laptop that went to sleep. The updates then pile up on the server's heap. See <<{articles}/flow/advanced/server-push#push.access.undelivered,Undelivered Updates>> in the reference for why this happens. See <<{articles}/flow/component-internals/element-api/calling-javascript#undelivered-invocations,Undelivered Invocations>> for the warning Flow logs, and for how to stop updating such a UI.
+
+
 == Avoiding Unnecessary Pushes
 
-The `UI.access()` method updates the user interface, asynchronously. The update operation is not executed immediately, but added to a queue and executed at some time later. If this is combined with regular event-driven updates in the HTTP request thread, you may have a situation in which the user interface is updated out-of-order.
+Don't call `UI.access()` in the HTTP request thread, such as in an event listener. The thread already holds the user session lock, so the call isn't needed. It can also update the user interface out of order: `UI.access()` queues the update, and runs it only after the event listener has returned. See <<{articles}/flow/advanced/server-push#push.access.order,When the Task Runs>> in the reference for an example.
 
-To understand better, look at this example:
-
-[source,java]
-----
-var button = new Button("Test Me", event -> {
-    UI.getCurrentOrThrow().access(() -> {
-        add(new Div("This <div> is added from within a call to UI.access()"));
-    });
-    add(new Div("This <div> is added from an event listener"));
-});
-add(button);
-----
-
-If you were to click the button, the user interface would look like this:
-
-[source]
-----
-This <div> is added from an event listener
-This <div> is added from within a call to UI.access()
-----
-
-In this particular case, the call to `UI.access()` would not have been needed. Sometimes, you can deduce this by looking at the code. However, there are situations in which this isn't obvious. You may have code that's executed sometimes by the HTTP request thread, and other times by another thread. For this situation, you can check whether the current thread has locked the user session, like this:
+Sometimes, you can tell from the code that the call to `UI.access()` isn't needed. However, there are situations in which this isn't obvious. You may have code that's executed sometimes by the HTTP request thread, and other times by another thread. For this situation, you can check whether the current thread has locked the user session, like this:
 
 [source,java]
 ----

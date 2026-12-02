@@ -34,12 +34,22 @@ RUN mvn compile vaadin:prepare-frontend vaadin:build-frontend -B
 # can't store consent on the preview host. Don't set it for anything the public
 # uses — declining consent on their behalf is not ours to do. This flag is only
 # set here, so production builds ship with both disabled.
-RUN DOCS_PREVIEW_DIFF=true npx -y @vaadin/dspublisher@3.0.0-alpha.13 --build
+# DOCS_SITE_URL is the preview's public URL. Astro writes it into the static
+# redirect pages, which otherwise send readers to http://localhost:8210. Local
+# builds leave it unset.
+ARG DOCS_SITE_URL
+RUN DOCS_PREVIEW_DIFF=true DOCS_SITE_URL="$DOCS_SITE_URL" npx -y @vaadin/dspublisher@3.0.0-alpha.15 --build
 
 FROM node:24-alpine
 
 RUN npm install -g serve
 
+# Production serves the static resources of the docs app (for example the
+# tutorial's SQL files and videos under /vaadin/) from the Spring Boot app,
+# which the preview doesn't run. Copy them into the static site instead, so
+# they're found at the same paths. The site is copied after them, so its own
+# files win if a path clashes.
+COPY --from=build /app/src/main/resources/META-INF/resources/ /app/public/
 COPY --from=build /app/dspublisher/out/public /app/public
 COPY --from=build /app/dspublisher/changes/changes.json /app/public/preview-changes.json
 

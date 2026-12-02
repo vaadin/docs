@@ -114,6 +114,32 @@ binder.forField(emailField)
     .bind(Person::getEmail, Person::setEmail);
 ----
 
+Validators run in the order they're added, and validation stops at the first validator that fails. The field then shows the error message of that validator only. Once the user has fixed the problem, the next failing validator shows its message.
+
+The field's own constraints, such as [methodname]`setMinLength()` on [classname]`PasswordField`, are checked by a default validator that runs before any validator you add. If that default validator fails, the validators you added don't run. See <<#disabling-default-validators,Disabling Default Validators>>.
+
+To show all failing rules at once, for example the rules of a password, combine them into a single validator that runs all of them and joins their error messages:
+
+[source,java]
+----
+List<Validator<String>> rules = List.of(
+        new StringLengthValidator("Use at least 8 characters", 8, null),
+        new RegexpValidator("Include a number", ".*\\d.*"),
+        new RegexpValidator("Include an uppercase letter", ".*\\p{Lu}.*"));
+
+binder.forField(passwordField)
+    .withValidator((password, context) -> {
+        String errors = rules.stream()
+                .map(rule -> rule.apply(password, context))
+                .filter(ValidationResult::isError)
+                .map(ValidationResult::getErrorMessage)
+                .collect(Collectors.joining(" "));
+        return errors.isEmpty() ? ValidationResult.ok()
+                : ValidationResult.error(errors);
+    })
+    .bind(User::getPassword, User::setPassword);
+----
+
 
 === Triggering Revalidation
 
@@ -230,6 +256,48 @@ binder.forField(marriedField).withConverter(
 .bind(Person::getMaritalStatus,
     Person::setMaritalStatus);
 ----
+
+
+[role="since:com.vaadin:vaadin@V25.4"]
+=== Null-Safe Converters
+
+A converter built from mapper functions, such as `LocalDate::parse`, can't handle `null` or the field's empty value: an empty field turns into a conversion error, and a `null` model value makes the mapper throw. [methodname]`withNullSafeConverter()` binds with mapper functions that are never called with `null` or the given null representation:
+
+[source,java]
+----
+binder.forField(textField)
+    .withNullSafeConverter(LocalDate::parse, LocalDate::toString,
+        Exception::getMessage, "")
+    .bind(Person::getBirthDate, Person::setBirthDate);
+----
+
+The last argument is the presentation value that stands for a `null` model value: `""` for a text field, because a text field doesn't accept `null`, or `null` for a field whose empty value is already `null`, such as [classname]`DatePicker` or [classname]`ComboBox`. [methodname]`withNullSafeConverter()` maps that value, and `null`, to a `null` model value, and maps a `null` model value back to it, so the mapper functions never see either.
+
+To wrap an existing [interfacename]`Converter` instance the same way, use [methodname]`Converter.nullSafeConverter()`. For a field whose empty value is `null`:
+
+[source,java]
+----
+binder.forField(datePicker)
+    .withConverter(Converter.nullSafeConverter(Converter.from(
+        date -> date.atStartOfDay(ZoneOffset.UTC).toInstant(),
+        instant -> LocalDate.ofInstant(instant, ZoneOffset.UTC),
+        Exception::getMessage)))
+    .bind(Event::getStart, Event::setStart);
+----
+
+For a field whose empty value isn't `null`, such as a text field, pass that empty value as a second argument:
+
+[source,java]
+----
+binder.forField(textField)
+    .withConverter(Converter.nullSafeConverter(Converter.from(
+        LocalDate::parse, LocalDate::toString, Exception::getMessage),
+        ""))
+    .bind(Person::getBirthDate, Person::setBirthDate);
+----
+
+[NOTE]
+A converter added with [methodname]`withConverter()` replaces the binder's default null representation. A field that doesn't accept `null`, such as a text field, therefore needs either a null-safe converter with its empty value or, when the converter itself maps `null` to `null`, a [methodname]`withNullRepresentation()` call before the converter.
 
 
 === Multiple Converters
