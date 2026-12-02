@@ -11,7 +11,7 @@ order: 45
 
 Controllers expose your application's capabilities to the LLM as callable tools -- a customer database, an inventory lookup, a weather API, a form-filling routine -- and give you lifecycle hooks that fire before and after each LLM turn. Use a controller when you want reusable tools that don't depend on a specific AI framework's annotations, when you need to defer UI updates until after a multi-step AI response, or when you want to package an AI capability once and share it across applications.
 
-If you've registered tool objects via [methodname]`withTools()` elsewhere, controllers are the framework-agnostic equivalent: the same tool calling, but defined through the [classname]`AiController` interface instead of LangChain4j's or Spring AI's [annotationname]`@Tool` annotations.
+If you've registered <<tool-calling#,tool objects>> with the AI framework elsewhere, controllers are the framework-agnostic equivalent: the same tool calling, but defined through the [classname]`AiController` interface instead of LangChain4j's or Spring AI's [annotationname]`@Tool` annotations.
 
 Vaadin provides three built-in controllers:
 
@@ -40,7 +40,7 @@ var orchestrator = AiOrchestrator
         .build();
 ----
 
-Only one controller can be attached per orchestrator. If you need tools from several sources, compose them into one controller that delegates, or combine a controller with tool objects registered via [methodname]`withTools()` -- the orchestrator collects the controller's tools before each request and passes both to the provider, which offers them to the LLM as one tool list.
+Only one controller can be attached per orchestrator. If you need tools from several sources, compose them into one controller that delegates, or combine a controller with <<tool-calling#,tool objects>> registered with the AI framework. The orchestrator collects the controller's tools before each request and passes them to the provider, which offers them to the LLM next to the framework's tools, as one tool list.
 
 
 [[database-provider]]
@@ -48,10 +48,19 @@ Only one controller can be attached per orchestrator. If you need tools from sev
 
 [classname]`QueryExecutor` is the bridge between the LLM and an application database. The built-in grid and chart controllers use it to let the LLM discover the schema and run SQL queries on demand. Critically, the data flow is asymmetric: the LLM sees the schema so it can write valid queries, but the query results are rendered in the [classname]`Grid` or [classname]`Chart` component -- the rows themselves are never sent back to the LLM.
 
-The interface defines two methods:
+The interface defines two methods to implement:
 
 * [methodname]`getSchema()` -- returns a plain-text description of the tables, columns, and SQL dialect. The LLM uses this to write valid queries.
 * [methodname]`executeQuery(String query)` -- executes a SQL query and returns the rows as a list of column-name-to-value maps. These rows are handed to the grid or chart for rendering; they do not appear in any prompt as such.
+
+[since:com.vaadin:vaadin@V25.4]#Two more methods have default implementations.# The grid uses them to load rows lazily:
+
+* [methodname]`executeQuery(String query, QueryPage page)` -- returns one page of the query's rows: at most `limit` rows from `offset`, sorted by the page's sort orders.
+* [methodname]`count(String query)` -- returns the number of rows the query produces.
+
+The defaults extend the query's SQL with `ORDER BY`, `LIMIT`, and `OFFSET`, or with `COUNT(*)`, and run the result through [methodname]`executeQuery(String query)`. Override them when your database pages or counts differently, or when it can do so more efficiently.
+
+The grid validates a query by loading one unsorted row. An exception thrown later, when the grid counts the rows or loads a sorted or a later page, isn't reported to the LLM.
 
 The following example is a straightforward JDBC implementation:
 
@@ -103,6 +112,8 @@ public class JdbcQueryExecutor implements QueryExecutor {
 The example returns a hardcoded string for clarity, but [methodname]`getSchema()` can return whatever helps the LLM. Build the description at runtime from [classname]`java.sql.DatabaseMetaData` if your schema changes often, and add free-form context -- column meanings, business rules, common joins, units, sample values -- in plain English. The LLM treats the entire string as guidance, so anything that improves its queries is fair game.
 
 When a query fails -- for example, because it references an unknown column -- the exception type determines what the LLM learns about the failure. The example above [since:com.vaadin:vaadin@V25.3]#throws a `ToolException`#, whose message is relayed to the LLM so it can correct the query on its next attempt; any other exception is replaced with a generic error message. See <<#tool-error-handling,Tool Error Handling>>.
+
+The controllers can call the query executor concurrently and from background threads. Don't rely on the thread-locals of the UI or the session in a query executor. On a background thread, [methodname]`UI.getCurrent()` and [methodname]`VaadinSession.getCurrent()` return `null`, and Spring Security's [classname]`SecurityContextHolder` has no authentication by default.
 
 .Read-Only Database Access
 [IMPORTANT]
@@ -220,5 +231,5 @@ public String execute(JsonNode arguments) {
 
 .Vendor-Annotated Tools Are Out of Scope
 [NOTE]
-This contract applies only to framework-agnostic [classname]`ToolSpec` tools -- those contributed by controllers and by [classname]`QueryExecutor`-backed features. Tool objects registered via <<tool-calling#,[methodname]`withTools()`>> are executed by the vendor framework itself, whose own error handling decides what reaches the LLM: by default, both LangChain4j and Spring AI relay the raw message of any exception. Route error-sensitive tools through a controller to keep control over what the model sees.
+This contract applies only to framework-agnostic [classname]`ToolSpec` tools -- those contributed by controllers and by [classname]`QueryExecutor`-backed features. <<tool-calling#,Tool objects>> registered with the AI framework are executed by the framework itself, whose own error handling decides what reaches the LLM. By default, both LangChain4j and Spring AI relay the raw exception message. Route error-sensitive tools through a controller to keep control over what the model sees.
 

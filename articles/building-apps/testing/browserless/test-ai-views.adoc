@@ -4,15 +4,10 @@ page-title: Test AI-Powered Views | Vaadin
 description: Replace the LLM with a scripted provider, drive the chat with testers, and start a Spring AI application without a real model.
 meta-description: Test Vaadin views built with the AI Orchestrator in browserless tests using a scripted LLM provider, and run Spring AI tests without a real model or API key.
 order: 95
-section-nav: badge-preview
 ---
 
 
 = Test AI-Powered Views
-
-:preview-feature: AI integration features
-:feature-flag: com.vaadin.experimental.aiComponents
-include::{articles}/_preview-banner.adoc[opts=optional]
 
 A view built with the <<{articles}/flow/ai-support#,AI Orchestrator>> sends each prompt to an LLM provider.
 A browserless test replaces that provider with a scripted one.
@@ -22,37 +17,6 @@ The test then sends messages and reads the conversation the way a user does.
 
 The examples use the plain Java setup, and test the chat as a single component, as described in <<test-custom-components#,Test a Custom Component>>.
 To test a whole view in a Spring Boot application, see <<#spring-boot,Test the View with Spring Boot>>.
-
-
-== Enable the Feature Flag
-
-The AI integration features are a preview.
-Unless their feature flag is enabled, the orchestrator throws an [classname]`AiComponentsExperimentalFeatureException` on the first prompt.
-In a test, that's the call that sends the message.
-
-Browserless tests read the flag from the same [filename]`src/main/resources/vaadin-featureflags.properties` file as the application, so a project that enables the flag there needs nothing more.
-
-To enable the flag for the tests alone, [since:com.vaadin:vaadin@V25.4]#pass a configuration with the `aiComponents` feature to [methodname]`forComponent()`#, which the tests on this page use to create the window:
-
-[source,java]
-----
-var configuration = BrowserlessConfiguration.builder()
-        .withFeatureFlags("aiComponents")
-        .build();
-window = BrowserlessUIContext.forComponent(configuration,
-        () -> new SupportChat(provider));
-----
-
-In the <<#spring-boot,Spring Boot test>>, enable it on the builder of the browserless application context bean instead:
-
-[source,java]
-----
-return SpringBrowserlessApplicationContext.create(applicationContext,
-        builder -> builder.withViewPackages(Application.class)
-                .withFeatureFlags("aiComponents"));
-----
-
-See <<{articles}/flow/testing/browserless/test-configuration#configuring-without-annotations,Configuring without Annotations>> for the other forms.
 
 
 == Pass the Provider to the Chat
@@ -77,9 +41,10 @@ import com.vaadin.flow.component.upload.Upload;
 
 public class SupportChat extends VerticalLayout {
 
-    public SupportChat(LlmProvider provider) {
+    public SupportChat(LlmProvider provider, OrderTools orderTools) {
         var selectedOrder = new Span();
         selectedOrder.setId("selected-order");
+        orderTools.showOrdersIn(selectedOrder);
         var messageList = new MessageList();
         messageList.setMarkdown(true);
         var messageInput = new MessageInput();
@@ -90,7 +55,6 @@ public class SupportChat extends VerticalLayout {
                 .withMessageList(messageList)
                 .withInput(messageInput)
                 .withFileReceiver(upload)
-                .withTools(new OrderTools(selectedOrder))
                 .withResponseListener(event -> event.getError()
                         .ifPresent(error -> Notification
                                 .show("The assistant is not available.")))
@@ -101,6 +65,7 @@ public class SupportChat extends VerticalLayout {
 }
 ----
 
+The chat gives the <<{articles}/flow/ai-support/tool-calling#,tool object>> the component that shows the order.
 The view uses Spring AI, so the tool has the Spring AI [annotationname]`@Tool` annotation.
 A streaming provider calls the tool on a background thread, so the tool gets the [classname]`UI` when the component is attached, while the session is locked:
 
@@ -113,10 +78,11 @@ import com.vaadin.flow.component.html.Span;
 
 public class OrderTools {
 
-    private final Span selectedOrder;
+    private volatile Span selectedOrder;
     private volatile UI ui;
 
-    OrderTools(Span selectedOrder) {
+    /** Sets the component that shows the order. */
+    void showOrdersIn(Span selectedOrder) {
         this.selectedOrder = selectedOrder;
         selectedOrder.addAttachListener(event -> ui = event.getUI());
     }
@@ -131,11 +97,13 @@ public class OrderTools {
 
 See <<{articles}/flow/advanced/server-push#push.access.ui,Getting the UI Instance>> for why the tool can't call [methodname]`getUI()` itself.
 
-The view creates the provider from the model that Spring AI configures, as in the <<{articles}/building-apps/ai/quickstart-guide#,Quick Start-Guide>>:
+The view creates the provider from the model that Spring AI configures, as in the <<{articles}/building-apps/ai/quickstart-guide#,Quick Start-Guide>>.
+It adds the tool object to the [classname]`ChatClient` that it creates the provider from, and passes the same object to the chat:
 
 .`ChatView.java`
 [source,java]
 ----
+import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatModel;
 import com.vaadin.flow.component.ai.provider.SpringAiLlmProvider;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
@@ -145,7 +113,11 @@ import com.vaadin.flow.router.Route;
 public class ChatView extends VerticalLayout {
 
     public ChatView(ChatModel chatModel) {
-        add(new SupportChat(new SpringAiLlmProvider(chatModel)));
+        var orderTools = new OrderTools();
+        var chatClient = ChatClient.builder(chatModel)
+                .defaultTools(orderTools)
+                .build();
+        add(new SupportChat(new SpringAiLlmProvider(chatClient), orderTools));
     }
 }
 ----
@@ -154,7 +126,7 @@ public class ChatView extends VerticalLayout {
 == Write a Scripted Provider
 
 The scripted provider answers each prompt with the next reply in its queue.
-A reply is a function of the request, so it can depend on the prompt, the attachments, and the tools.
+A reply is a function of the request, so it can depend on the prompt and the attachments.
 The provider also records the requests, so that a test can check what the model would have received:
 
 .`ScriptedLlmProvider.java`
@@ -239,13 +211,15 @@ import reactor.core.publisher.Sinks;
 class SupportChatTest {
 
     private ScriptedLlmProvider provider;
+    private OrderTools orderTools;
     private BrowserlessUIContext window;
 
     @BeforeEach
     void setUp() {
         provider = new ScriptedLlmProvider();
+        orderTools = new OrderTools();
         window = BrowserlessUIContext.forComponent(
-                () -> new SupportChat(provider));
+                () -> new SupportChat(provider, orderTools));
     }
 
     @AfterEach
@@ -283,7 +257,7 @@ Read the conversation with a new query after each step, such as [methodname]`win
 A component that the test already holds, for example in a field, shows the update only after one of these calls.
 See <<{articles}/flow/testing/browserless/test-environment#access-tasks,Tasks Submitted with UI.access()>> for the details.
 
-The recorded requests show what the model would have received: the user message, the system prompt, the attachments, and the tools.
+The recorded requests show what the model would have received: the user message, the system prompt, and the attachments.
 For the other methods of the Message Input and Message List testers, see <<{articles}/flow/testing/browserless/component-testers#common-testers,Component Testers>>.
 Add the remaining tests on this page to the same class.
 
@@ -340,7 +314,7 @@ The Message List shows a generic error message in place of the response, and the
 == Simulate a Tool Call
 
 The scripted provider can't decide to call a tool, so the reply calls it, as the model would.
-The tool objects that the chat passes to [methodname]`withTools()` are in the request:
+The test holds the tool object that it passes to the chat, and calls the tool method on it:
 
 [source,java]
 ----
@@ -348,8 +322,7 @@ The tool objects that the chat passes to [methodname]`withTools()` are in the re
 void modelCallsTool_orderIsShown() {
     provider.replyWith(request -> {
         // Call the tool, as the model would
-        var tools = (OrderTools) request.tools()[0];
-        tools.showOrder("1001");
+        orderTools.showOrder("1001");
         return Flux.just("Here is order 1001.");
     });
 
@@ -361,7 +334,10 @@ void modelCallsTool_orderIsShown() {
 ----
 
 The tool updates the UI with [methodname]`UI.access()`, and the query that reads the result runs the update.
-Tools that a <<{articles}/flow/ai-support/controllers#,controller>> contributes are in [methodname]`request.explicitTools()` instead.
+The test covers what the tool does, not that the view registers the tool object with Spring AI.
+
+The tool object isn't in the request, because the view registers it with Spring AI, not with the orchestrator.
+The tools of a <<{articles}/flow/ai-support/controllers#,controller>> are in the request, in [methodname]`request.explicitTools()`.
 Call [methodname]`execute()` on such a tool with the arguments the model would pass.
 
 
