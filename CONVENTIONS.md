@@ -179,6 +179,18 @@ passed for a filter.
 Run `mvn spotless:apply` after changing Java examples and `npm run lint` after
 changing TypeScript examples. `mvn test` must pass.
 
+## Images & Diagrams
+
+Draw a diagram as an SVG source next to the PNG that the page shows, and start
+the SVG with the command that regenerates the PNG. Use the colors, font and
+sizes in `guidelines/images.md`. Follow its two reference examples,
+`architecture/images/request-flow.svg` and `views/images/mvp.svg` in
+`articles/building-apps`; most other diagrams use older colors and are not
+models to copy.
+
+Give every image an alt text, and explain in the text everything the image
+shows.
+
 ## Component Pages
 
 Include the shared text from `_input-field-common-features.adoc` and the other
