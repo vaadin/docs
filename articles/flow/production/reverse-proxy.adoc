@@ -175,7 +175,7 @@ A proxy that buffers the push response breaks server push silently. The connecti
 
 In the configuration examples, the SSE-specific configuration is marked with `Server-sent events only` comments: a `(begin)` and `(end)` pair where it consists of several directives, as in the `nginx` examples, and a single comment line where it's one option added to an existing directive, as with `flushpackets=on` on the AJP workers. Apache HTTPD over HTTP carries no such marker, since its defaults already suit a streaming response, apart from the timeout.
 
-When the proxy terminates TLS, `X-Forwarded-Proto` matters as much as it does for WebSockets, for a different reason. Vaadin builds the push URL from the advertised scheme, and a page served over `https` isn't allowed to open an `http://` event stream, as the browser blocks it as mixed content. Configure the backend server to honor the forwarded headers, for example with `SERVER_FORWARD_HEADERS_STRATEGY=NATIVE` in a Spring Boot application.
+When the proxy terminates TLS, `X-Forwarded-Proto` matters as much as it does for WebSockets, for a different reason. Vaadin builds the push URL from the advertised scheme, and a page served over `https` isn't allowed to open an `http://` event stream, as the browser blocks it as mixed content. Configure the backend server to honor the forwarded headers, for example with `SERVER_REQUEST_HEADER_FORWARDED_STRATEGY=WEB_SERVER` in a Spring Boot 4.2+ application (`SERVER_FORWARD_HEADERS_STRATEGY=NATIVE` before 4.2).
 
 Sticky sessions are required exactly as they are for the other transports. The SSE stream and the client-to-server XHR requests are separate connections that have to reach the same backend node. See <<load-balancing-sticky-session,Load Balancing with Sticky Session>>.
 
@@ -279,6 +279,8 @@ The next sections provide configuration examples covering the following deployme
 |===
 
 All the scenarios assume the Vaadin application is built for production and `PUSH` communication is enabled. Configuration that applies only to a specific push transport is marked with `Websockets only` and `Server-sent events only` comments. It's usually better to deploy the application on the backend server at the same path as the proxy rather than to take this approach, to avoid potential issues with URLs sent back to the client as HTTP headers or in the response body.
+
+When the paths differ, the proxy must also rewrite the `Location` header of redirects. Spring Boot 4.2 and later sends it as a relative path by default (`server.tomcat.servlet.use-relative-redirects`), for example `Location: /app/hello`, where older versions sent an absolute URL. A rule that matches only an absolute URL lets the backend path through unchanged, so the examples match the path: a path-only `ProxyPassReverse` in Apache HTTPD, which matches the path of a relative and an absolute `Location` alike, and a second `proxy_redirect` rule in `nginx` that matches the relative form. Its replacement must be an absolute URL built from `$http_host`: `nginx` completes a relative replacement with the port it listens on, which is wrong when that port differs from the one the client used.
 
 
 === Web Server & Vaadin on Root Context
@@ -574,13 +576,11 @@ server {
         proxy_set_header        X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header        X-Forwarded-Proto $scheme;
 
-        proxy_pass http://vaadin-app:8080/;
-        proxy_redirect $scheme://$host/ $scheme://$http_host/app/;
+        proxy_pass http://vaadin-app:8080/app/;
+        proxy_redirect $scheme://$host/ $scheme://$http_host/;
     }
 
-    location ~* ^/(VAADIN|HILLA)/push$ {
-
-        rewrite ^/(.*) /app/$1 break;
+    location ~* ^/app/(VAADIN|HILLA)/push$ {
 
         proxy_set_header        Host $host;
         proxy_set_header        X-Real-IP $remote_addr;
@@ -616,7 +616,7 @@ In this scenario the backend application is published on a sub context, but the 
 ----
 <Location />
     ProxyPass         "http://vaadin-app:8080/app/" upgrade=websocket
-    ProxyPassReverse  "http://vaadin-app:8080/app/"
+    ProxyPassReverse  "/app/"
     ProxyPassReverseCookiePath "/app" "/"
 </Location>
 ----
@@ -671,6 +671,7 @@ server {
 
         proxy_pass http://vaadin-app:8080/app/;
         proxy_redirect $scheme://$host/app/ $scheme://$http_host/;
+        proxy_redirect /app/ $scheme://$http_host/;
         proxy_cookie_path /app /;
 
     }
@@ -698,7 +699,7 @@ As an alternative, the push endpoint can be given its own configuration, instead
 
 <Location />
     ProxyPass                  "http://vaadin-app:8080/app/"
-    ProxyPassReverse           "http://vaadin-app:8080/app/"
+    ProxyPassReverse           "/app/"
     ProxyPassReverseCookiePath "/app" "/"
 </Location>
 ----
@@ -747,6 +748,7 @@ server {
 
         proxy_pass http://vaadin-app:8080/app/;
         proxy_redirect $scheme://$host/app/ $scheme://$http_host/;
+        proxy_redirect /app/ $scheme://$http_host/;
         proxy_cookie_path /app /;
     }
 
@@ -844,6 +846,7 @@ server {
 
         proxy_pass http://vaadin-app:8080/;
         proxy_redirect $scheme://$host/ $scheme://$http_host/app/;
+        proxy_redirect / $scheme://$http_host/app/;
         proxy_cookie_path / /app;
     }
 }
@@ -919,7 +922,8 @@ server {
 
         proxy_pass http://vaadin-app:8080/;
         proxy_redirect $scheme://$host/ $scheme://$http_host/app/;
-        proxy_cookie_path /app /;
+        proxy_redirect / $scheme://$http_host/app/;
+        proxy_cookie_path / /app;
     }
 
     location ~* ^/app/(VAADIN|HILLA)/push$ {
