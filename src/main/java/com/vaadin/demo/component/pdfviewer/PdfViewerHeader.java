@@ -15,7 +15,8 @@ public class PdfViewerHeader extends Div {
         viewer.setHeight("500px");
         // tag::snippet[]
         viewer.setHeaderTitle("Time Tracker User Guide");
-        viewer.setToolbarCollapsed(true);
+        viewer.setToolbarCollapsible(true);
+        viewer.setToolbarVisible(false);
         // end::snippet[]
 
         add(viewer);

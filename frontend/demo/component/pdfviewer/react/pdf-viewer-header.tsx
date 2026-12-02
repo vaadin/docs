@@ -10,7 +10,8 @@ function Example() {
       src={pdfUrl}
       fileName="user-guide.pdf"
       headerTitle="Time Tracker User Guide"
-      toolbarCollapsed
+      toolbarCollapsible
+      toolbarHidden
       style={{ height: '500px' }}
     />
     // end::snippet[]

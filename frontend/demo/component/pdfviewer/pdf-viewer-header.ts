@@ -20,7 +20,8 @@ export class Example extends LitElement {
         src="${pdfUrl}"
         file-name="user-guide.pdf"
         header-title="Time Tracker User Guide"
-        toolbar-collapsed
+        toolbar-collapsible
+        toolbar-hidden
         style="height: 500px"
       ></vaadin-pdf-viewer>
       <!-- end::snippet[] -->
