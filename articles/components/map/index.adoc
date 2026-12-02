@@ -238,6 +238,26 @@ For example, when adding multiple markers that use the same image, it's sufficie
 Creating a separate icon instance for each marker can increase memory usage and degrade performance in the browser.
 ====
 
+[role="since:com.vaadin:vaadin@V25.4"]
+=== Icon Size
+
+By default, a marker icon is rendered at the natural size of its image.
+To render it at a different size, set the width or the height in pixels with [methodname]`setWidth()` or [methodname]`setHeight()` of [classname]`Icon.Options`.
+If you set only one of them, the image keeps its aspect ratio.
+If you set both, the image stretches to fill that size.
+
+[source,java]
+----
+Icon.Options iconOptions = new Icon.Options();
+iconOptions.setSrc("images/german_flag.png");
+// Renders the image 32 pixels wide, keeping its aspect ratio
+iconOptions.setWidth(32);
+Icon flagIcon = new Icon(iconOptions);
+----
+
+You can also size the image relative to its natural size with [methodname]`setScale()`.
+An icon can't have both a size in pixels and a scale.
+
 === Marker Text
 
 Markers can be configured to show text, which is displayed below the marker icon by default.
@@ -386,10 +406,9 @@ import com.vaadin.flow.server.streams.DownloadHandler;
 // Assuming the given image is in the JAR resources
 DownloadHandler downloadHandler = DownloadHandler.forClassResource(
         getClass(), "/images/custom-cluster.png",
-        "custom-cluster.png").inline();
+        "custom-cluster.png");
 Icon.Options iconOptions = new Icon.Options();
 iconOptions.setImg(downloadHandler);
-iconOptions.setImgSize(new Icon.ImageSize(88, 88));
 iconOptions.setScale(0.5f);
 Icon clusterIcon = new Icon(iconOptions);
 
@@ -604,6 +623,43 @@ In practice, it's advisable to define projections on every page where they are u
 
 Custom projections must be defined before using them as either user projection or view projection.
 ====
+
+
+[role="since:com.vaadin:vaadin@V25.4"]
+[[content-security-policy]]
+== Content Security Policy
+
+The browser loads the map images directly from their source.
+It loads the tiles of tile layers and the images of image layers from the map service.
+It loads marker icons that are configured with a URL from the server of that URL.
+Under the strict policy that Vaadin sends when the <<{articles}/flow/security/protections/content-security-policy#built-in-strict-csp,`contentSecurityPolicy` parameter>> is `strict`, the browser loads images only from the application itself and from `data:` URLs.
+It blocks the images from any other origin and reports each one in the browser console.
+This includes the tiles of the default OpenStreetMap source, so the map shows no background.
+
+Add the origin of every map service that the application uses, for the background layer as well as for any overlay layers, to the `img-src` directive of the policy.
+Add the origin of any other server that the application loads marker icons from in the same way.
+Do this in an [interfacename]`IndexHtmlRequestListener`, because Vaadin sends the policy with the page, before the user opens any view that contains a map:
+
+[source,java]
+----
+@Bean
+VaadinServiceInitListener mapContentSecurityPolicy() {
+    return event -> event.addIndexHtmlRequestListener(response -> {
+        ContentSecurityPolicy policy = response.getContentSecurityPolicy();
+        if (policy != null) { // null unless contentSecurityPolicy is strict
+            // The map service of the application
+            policy.addSources("img-src", "https://maps.example.com");
+            // The default OpenStreetMap source
+            policy.addSources("img-src", "https://*.tile.openstreetmap.org");
+        }
+    });
+}
+----
+
+The default marker and cluster icons, and icons that are configured with a [classname]`DownloadHandler`, are served by the application itself, so the policy already allows them.
+
+Vaadin sends the policy only in production mode.
+Test a production build of the application to see whether the browser blocks any map images.
 
 
 [discussion-id]`04C74C61-682E-40A8-B152-BEBF1C38C49C`
