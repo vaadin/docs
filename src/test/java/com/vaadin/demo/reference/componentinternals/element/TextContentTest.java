@@ -50,9 +50,9 @@ public class TextContentTest {
     @Test
     public void demonstrate_getText_and_getTextRecursively_innerHtml() {
         // tag::gettext-innerhtml[]
-        // <span><span>Hi <b>there</b></span></span>
+        // <span>Hi <b>there</b></span>
         Element element = new Element("span");
-        element.setProperty("innerHTML", "<span>Hi <b>there</b></span>");
+        element.setProperty("innerHTML", "Hi <b>there</b>");
 
         // Only the top-level text of the innerHTML content
         assertEquals("Hi ", element.getText());
