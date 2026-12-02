@@ -39,11 +39,21 @@ vaadin.contentSecurityPolicy=warn
 
 Without Spring Boot, set `contentSecurityPolicy` as described in <<{articles}/flow/configuration/properties#,Configuration Properties>>.
 
-The `warn` mode works in development mode, too. Start the application, and use every view and feature, so that each call runs at least once. Each call is logged as a warning with a [classname]`ContentSecurityPolicyViolationException`, whose stack trace starts at the API that sent the string, and leads to the code that called it. The call can be in your own code, in a Vaadin UI component, or in an add-on.
+The `warn` mode works in development mode, too. Start the application, and use every view and feature, so that each call runs at least once. Each call is logged as a warning with a [classname]`ContentSecurityPolicyViolationException`, whose stack trace starts at the API that sent the string, and usually leads to the code that called it. The call can be in your own code, in a Vaadin UI component, or in an add-on.
 
-For [methodname]`executeJs()`, [methodname]`JsFunction.of()`, and the string overloads of listener filters and event data, the message also contains the declaration that replaces the string, ready to paste, and how to use it.
+Some APIs send their string only when the response is written, so the stack trace has only framework frames. The first frame then tells you which API it is. Search your code for its calls:
+
+- [classname]`LitRenderer.setElementRenderer`: a [methodname]`LitRenderer.of(String)` template
+- [classname]`StringFunctionReporter` in the Charts package: a chart option set with a string, such as [methodname]`Tooltip.setFormatter(String)`
+- [classname]`ShortcutRegistration`: [methodname]`Shortcuts.setShortcutListenOnElement(String, Component)`. The message calls it a [methodname]`JsFunction.of()` call, and the method name it suggests doesn't fit. Use the replacement in the table below instead.
+
+Some string-based APIs, such as [methodname]`addEventData(String)` and [methodname]`setShortcutListenOnElement(String, Component)`, are deprecated, so the deprecation warnings of the compiler are a second list of calls to change. Not every such call is logged. For example, [methodname]`addEventData(String)` with a plain property path, such as `event.target.value`, works under the policy and isn't logged, but you should still replace it.
+
+For [methodname]`executeJs()`, [methodname]`JsFunction.of()`, and the string overloads of listener filters and event data, the message also contains a declaration that replaces the string, and how to use it. Paste it, then edit it: the method is named after the code that made the call, its parameters are `Object arg0`, `Object arg1`, and so on, and it returns [classname]`PendingJavaScriptResult`. Give the method a name that says what it does, and give the parameters and the return value their real types.
 
 A call site is logged once for each string that it sends, and at most ten times. A call site that sends five or more different strings probably builds them from changing values. The message then says so. See <<#pass-changing-values-as-parameters,Pass Changing Values as Parameters>>.
+
+A call site that has sent fewer strings isn't flagged, even if it builds them from changing values. Before you use a logged string as it is, check it for values that change, such as ids, counters, coordinates, or user data. Use each view more than once, or restart the application and use the view again, and check that the warning doesn't come back.
 
 The `warn` mode doesn't send the policy, so the browser doesn't block anything yet. JavaScript that the browser compiles on its own, such as a call to `eval()` in a frontend file, and resources from other origins don't show up in the log. You find them in the last step, when you test under the policy.
 
@@ -64,18 +74,18 @@ Replace each logged call in your own code with the API that runs JavaScript from
 | A [interfacename]`JsInvokers` method that imports the function with [annotationname]`@JsDefinitionImport`, or a [interfacename]`JsModuleInvokers` interface called through [methodname]`Page.executeModuleJs(Class)`. See <<#call-functions-of-frontend-modules,Call Functions of Frontend Modules>>.
 
 | [methodname]`JsFunction.of()`
-| A method that returns [classname]`JsFunction` in a [interfacename]`JsSnippets` interface. See <<{articles}/flow/component-internals/element-api/calling-javascript#declaring-snippets,Declaring Snippets>>.
+| A method that returns [classname]`JsFunction` in a [interfacename]`JsSnippets` interface. The names given with [methodname]`withArguments()` go into [annotationname]`@JsFunctionParameterNames` on the method. See <<{articles}/flow/component-internals/element-api/calling-javascript#declaring-snippets,Declaring Snippets>>.
 
 | [methodname]`Element.addJsInitializer(String, Object...)`
 | [methodname]`addJsInitializer(JsFunction)` with a declared snippet.
 
 | [methodname]`Page.addDynamicImport(String)`
-| [methodname]`addDynamicImport(JsFunction)` with a declared snippet. See <<{articles}/flow/advanced/loading-resources#dynamic-imports,Dynamic Imports>>.
+| [methodname]`addDynamicImport(JsFunction)` with a declared snippet. See <<{articles}/flow/advanced/loading-resources#dynamic-imports,Dynamic Imports>>. The build now resolves the import, so a URL that the server serves, such as `/js/extras.js`, fails the build. Move the file to the [filename]`frontend` folder, and import it with a `Frontend/` path.
 
 | [methodname]`DomListenerRegistration.setFilter(String)`
 | [methodname]`setFilter()` with a property path, such as `event.key?.length`, which the browser reads without compiling it, or [methodname]`setFilterExpression()` with a declared [classname]`DomEventFilter`. See <<{articles}/flow/component-internals/element-api/event-listener#declaring-a-filter,Declaring a Filter>>.
 
-| [methodname]`DomListenerRegistration.addEventData(String)` and [methodname]`addEventDataElement(String)`
+| [methodname]`DomListenerRegistration.addEventData(String)` and [methodname]`addEventDataElement(String)`, also with a plain property path
 | [methodname]`addEventDataPath()` and [methodname]`addEventDataElementPath()` for property paths, or [methodname]`addEventData()` with a declared [classname]`DomEventData`. See <<{articles}/flow/component-internals/element-api/event-listener#declaring-event-data,Declaring Event Data>>.
 
 | [methodname]`LitRenderer.of(String)`
@@ -89,7 +99,12 @@ Replace each logged call in your own code with the API that runs JavaScript from
 
 | [methodname]`MenuItemBase.executeJsWhenAttached()`
 | A method of a [interfacename]`JsInvokers` interface, called through [methodname]`executeJs(Class)`, as in <<#replace-a-call-to-executejs,Replace a Call to executeJs>>.
+
+| An inline event handler attribute, such as [methodname]`setAttribute("onclick", ...)`, or an `on...` attribute in the HTML of an [classname]`Html` component or of `innerHTML`
+| A server-side listener, or [methodname]`addJsInitializer(JsFunction)` with a declared snippet that adds the listener and returns a function that removes it. See the example of the [methodname]`Element.addJsInitializer(JsFunction)` Javadoc.
 |===
+
+The `warn` mode doesn't log inline event handlers, because the browser runs them without a Vaadin API. Search your code for `setAttribute("on` and for `on` attributes in HTML strings.
 
 The following APIs work under a strict policy without changes:
 
@@ -129,6 +144,26 @@ getElement().executeJs(ScrollJs.class).scrollTo(position);
 
 The build generates a function into the bundle for each method of the interface.
 
+For a call that returns a value, declare [classname]`PendingJavaScriptResult` as the return type of the method, and read the value as before:
+
+[source,java]
+----
+@JsDefinition
+public interface BrowserJs extends JsInvokers {
+
+    @JsExpression("return navigator.language")
+    PendingJavaScriptResult language();
+}
+----
+
+[source,java]
+----
+UI.getCurrent().getPage().executeJs(BrowserJs.class).language()
+        .then(String.class, language -> setLocale(language));
+----
+
+A method can also return [classname]`JavaScriptResult` with the type of the value. See <<{articles}/flow/component-internals/element-api/calling-javascript#return-values,Return Values>>.
+
 A method that only calls a JavaScript function of the element needs no expression. Without [annotationname]`@JsExpression`, the method calls the function of the element that has the same name, with the arguments of the call. For example, `void showPopover();` runs `this.showPopover()`. This works only through [methodname]`Element.executeJs(Class)`, because a call through the page doesn't run on an element.
 
 
@@ -164,7 +199,24 @@ Code often reaches a function of a frontend module through a global variable tha
 getElement().executeJs("window.Vaadin.myChart.init(this, $0)", options);
 ----
 
-Declare the call with [annotationname]`@JsDefinitionImport` instead. It imports what the module exports, the same way as a JavaScript `import` statement, so the module doesn't need to set a global variable:
+First, change the module to export its functions. A connector that sets a global object, such as `window.Vaadin.myChart = { init, update }`, exports nothing, so the declarations below would build, but fail in the browser with an error such as `this.init is not a function`. Turn each function of the global object into a named export:
+
+[source,javascript]
+----
+// Before
+window.Vaadin.myChart = {
+  init(element, options) { /* ... */ this.update(element, options); },
+  update(element, options) { /* ... */ }
+};
+
+// After
+export function init(element, options) { /* ... */ update(element, options); }
+export function update(element, options) { /* ... */ }
+----
+
+A function of the old object that called another one through `this` now calls it directly, as `init()` calls `update()` above.
+
+Then declare the call with [annotationname]`@JsDefinitionImport`. It imports what the module exports, the same way as a JavaScript `import` statement:
 
 [source,java]
 ----
@@ -204,6 +256,8 @@ addAttachListener(event -> event.getUI().getPage()
 
 An [classname]`Element` argument arrives as `null` when the element isn't attached when Vaadin sends the call. That's why the example makes the call when the component is attached.
 
+The module doesn't need a [annotationname]`@JsModule` any more, so you can remove it. Keep it only if the module has to run code at startup, before the first call.
+
 A path starting with `./` is resolved like the path of a [annotationname]`@JsModule`. The build fails when it can't find the file. See <<{articles}/flow/component-internals/element-api/calling-javascript#importing-module-exports,Importing Module Exports>> for the details.
 
 
@@ -241,11 +295,29 @@ grid.addColumn(LitRenderer.<Person> of(TEMPLATES.name())
         .withFunction("select", this::select));
 ----
 
+When you move a template, change each function in it, but leave the properties as they are:
+
+[source,javascript]
+----
+// Before, in LitRenderer.of(String)
+<span @click=${select}>${item.name}</span>
+
+// After, in the declared template
+<span @click=${functions.select}>${item.name}</span>
+----
+
+A template that still uses `${select}` renders nothing, and the browser console reports that `select` isn't defined.
+
 
 [[handle-add-ons]]
 == Handle Add-Ons
 
-When the stack trace of a logged call leads into an add-on, check first whether a newer version of the add-on supports a strict Content Security Policy.
+When the stack trace of a logged call leads into an add-on, check first whether a newer version of the add-on supports a strict Content Security Policy:
+
+. Read the release notes, documentation, and issue tracker of the add-on. Support for a strict policy can also be merged before it's released.
+. Upgrade the add-on, and repeat the `warn` run. Also test the add-on in a production build under the policy, as in <<#switch-to-strict,Switch to the Strict Mode>>, because the `warn` mode doesn't log what only the browser blocks.
+
+An add-on that logs no warnings isn't known to be safe yet, for the same reason. Some add-ons compile JavaScript only in the browser, and you only find that in the production test.
 
 If it doesn't, you can often declare the strings that the add-on sends in your application, in an interface annotated with [annotationname]`@JsStringFallback`. When the add-on sends a string that matches a declaration exactly, Vaadin runs the declared JavaScript from the bundle instead. The logged message contains the declaration to paste for most such calls. See <<{articles}/flow/security/protections/content-security-policy#declaring-fallbacks-for-add-ons,Declaring Fallbacks for Add-on JavaScript Strings>> for the APIs that look for a fallback, and how to declare one.
 
@@ -272,11 +344,15 @@ public interface AddonFallbacks extends JsInvokers {
 
 A fallback doesn't help in the following cases, which only the maintainers of the add-on can fix:
 
-- The add-on builds the string from changing values, so that it's different each time.
+- The add-on builds the string from changing values, so that it's different each time. Check the logged string for ids, counters, or other values that change, as described in <<#find-the-calls,Find the Calls with the Warn Mode>>. A fallback for such a string never matches again, even though the message offers one.
 - The add-on sends the string through an API that doesn't look for a fallback, such as a [classname]`LitRenderer` template or a chart option.
 - The frontend files of the add-on call `eval()` or `new Function()`, or set inline event handler attributes, such as `onclick`. The `warn` mode doesn't log these, because they don't go through a Vaadin API. The browser blocks them under the policy.
 
 Report these cases to the maintainers of the add-on, with the logged message or the error in the browser console. The section <<#make-add-ons-compatible,Make Add-Ons Compatible>> describes what they need to change.
+
+An error in the browser console doesn't name the add-on. It points to a minified file of the bundle, such as [filename]`VAADIN/build/vaadin-theme-<hash>.js`, because the build puts the frontend files of add-ons there. Find the add-on from the view and the component that fail. Development mode doesn't show the error, because Vaadin doesn't send the policy there.
+
+Under the `strict` mode, a string that isn't covered throws an exception where the add-on sends it. If that's in the constructor of a view, the whole view fails to open, not only the component of the add-on.
 
 Until the add-on is fixed, the application can't use the `strict` mode. It can still run under a strict policy with the manual approach: it sends the policy itself as in <<{articles}/flow/security/protections/content-security-policy#creating-random-nonce,Creating Random Nonce>>, and overrides the [classname]`Function` constructor and `eval()` as in <<{articles}/flow/security/protections/content-security-policy#function-execution-eval-calls,the section after it>>. The overrides map every string that the browser would compile to a function collected in advance. This includes [classname]`LitRenderer` templates, chart options, and calls to `eval()` in frontend files. Like a fallback, they can't map strings built from changing values, and they don't cover inline event handler attributes.
 
@@ -292,7 +368,18 @@ The policy that Vaadin sends allows resources only from the origin of the applic
 
 Add the sources that the application needs in an [interfacename]`IndexHtmlRequestListener`, as described in <<{articles}/flow/security/protections/content-security-policy#built-in-strict-csp,Built-in Strict Content Security Policy>>. Keep `script-src` unchanged. To load a script from another origin, add a `<script>` element to the page, which gets the nonce automatically.
 
-Vaadin has to be the only code that sets the `Content-Security-Policy` header of the page. Remove any other code that sets it, such as a servlet filter, or a listener that adds a nonce to the page itself. In production mode, the request fails if the header is already set when Vaadin writes the page. A policy that Spring Security sends doesn't fail the request, but isn't applied to the page either. See <<{articles}/flow/security/protections/content-security-policy#spring-security,Spring Security>> for how to move its directives.
+The default policy has no `frame-src`, `media-src`, or `manifest-src` directive, so the browser uses `default-src 'self'` for them. Adding a source to such a directive creates it with only that source, so add `'self'` too, if the page needs it:
+
+[source,java]
+----
+policy.addSources("frame-src", "'self'", "https://www.openstreetmap.org");
+----
+
+Directives of your own, such as `frame-ancestors` or `upgrade-insecure-requests`, go into the same listener.
+
+Vaadin has to be the only code that sets the `Content-Security-Policy` header of the page, unless the policy comes from Spring Security. Remove any other code that sets it, such as a servlet filter, or a listener that adds a nonce to the page itself, and move its directives into the listener. In production mode, the request fails if the header is already set when Vaadin writes the page. Vaadin adds its policy only in the `strict` mode, so remove the other code in the same change that switches to `strict`. Otherwise, a build that's deployed in between sends no policy at all.
+
+If the application configures a policy in Spring Security, Vaadin puts the nonce of Spring Security on the scripts of the page, and sends no policy of its own. The directives stay in the Spring Security configuration, and the policy there has to allow what Vaadin needs, such as `'nonce-{nonce}'` in `script-src`. See <<{articles}/flow/security/protections/content-security-policy#spring-security,Spring Security>>.
 
 The `strict` mode replaces the <<{articles}/flow/security/protections/content-security-policy#creating-random-nonce,manual nonce>> and the <<{articles}/flow/security/protections/content-security-policy#function-execution-eval-calls,manual overrides of the `Function` constructor and `eval()`>>. If your application uses them, remove its nonce listener and the script with the overrides when you switch.
 
@@ -311,6 +398,8 @@ In this mode, every call to a string-based API throws a [classname]`ContentSecur
 
 Vaadin sends the policy only in production mode, because the development server and the development tools need `eval()`. Create a <<../production/build#,production build>> and run it. Then use every view and feature of the application with the developer tools of the browser open. The browser logs every script, style, or resource that the policy blocks as an error in the console. Fix each of them by adding a source, or by changing the code that needs it.
 
+The browser logs a block in a web worker in the console of the worker, such as a worker that loads from another origin and needs a `worker-src` source. The developer tools show it, but a test that collects the console messages of the page only sees that the worker failed to load.
+
 Keep the `strict` mode in the tests that run against a production build, so that a new string-based call fails a test.
 
 
@@ -320,6 +409,8 @@ Keep the `strict` mode in the tests that run against a production build, so that
 An add-on works under a strict policy when it sends no JavaScript as a string, and its frontend files compile no JavaScript from strings.
 
 For the Java code, replace every string-based API as listed in <<#replace-string-javascript,Replace String JavaScript>>. Declare the [annotationname]`@JsDefinition` interfaces in the add-on JAR. The build of the application puts their JavaScript into the bundle when it reaches the classes of the add-on that use them. Never build JavaScript from changing values: pass them as parameters, as described in <<#pass-changing-values-as-parameters,Pass Changing Values as Parameters>>.
+
+Some add-on APIs take JavaScript from the application as a string, such as a formatter or a callback. Have them take a [classname]`JsFunction` instead, which the application declares in a [interfacename]`JsSnippets` interface of its own. A declared function works across JARs. An add-on can also declare its own type that extends [interfacename]`JsSnippet`, so that its API accepts only functions of that kind. The [classname]`ChartFunction` of Charts is an example. Keep the old string API, deprecated, and have it build the function with [methodname]`JsFunction.of()`, so that the `warn` mode logs the applications that still call it.
 
 Connectors and other frontend modules that the Java code calls through a global variable can stay plain modules. Call their functions as described in <<#call-functions-of-frontend-modules,Call Functions of Frontend Modules>>. Put the modules in the frontend folder of the JAR, like the files of a [annotationname]`@JsModule`. A module that the build can't find stops the build of every application that uses the add-on.
 
@@ -333,7 +424,7 @@ For the frontend files, avoid the code that the browser blocks under the policy:
 
 Inline styles aren't affected, because the policy allows `'unsafe-inline'` in `style-src`.
 
-To test the add-on, set `contentSecurityPolicy` to `strict` in its test application. The string-based calls then throw when the test application runs, also in development mode. Run the browser tests against a production build, so that the browser enforces the policy.
+To test the add-on, run the browser tests of its test application against a production build, with `contentSecurityPolicy` set to `strict`. Only a production build is sent the policy, so only there does the browser block what the frontend files compile, such as `new Function()` in a connector. The `strict` mode in development mode is a quicker check for the Java code: the string-based calls throw there, too.
 
 The declared JavaScript APIs need the Vaadin version that introduced the strict mode. Say in the description of the add-on which of its versions support a strict policy.
 
