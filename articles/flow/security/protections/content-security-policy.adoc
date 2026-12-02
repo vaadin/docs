@@ -138,7 +138,7 @@ The `strict` mode is a preview. An application runs under the policy when everyt
 
 Set the parameter to `warn` to log every call in the application that wouldn't work under such a policy. Each log entry is a [classname]`ContentSecurityPolicyViolationException`, whose stack trace leads to the code that made the call.
 
-Set the parameter to `strict` to have Vaadin send the policy. Vaadin sends it only in production mode. In development mode, no `Content-Security-Policy` header is sent and no nonce is added to the page, because the development server and the development tools need `eval`. An API that sends JavaScript to the browser as a string, such as [methodname]`executeJs()` with a string expression, throws a [classname]`ContentSecurityPolicyViolationException` in both production and development mode. However, the browser doesn't block anything the policy wouldn't allow, such as a request to an external API or an image from another origin, until the application runs as a production build. Test a production build of the application under the policy before you rely on it.
+Set the parameter to `strict` to have Vaadin send the policy. Vaadin sends it only in production mode. In development mode, Vaadin sends no `Content-Security-Policy` header and adds no nonce to the page, unless Spring Security sends a policy. See <<#spring-security,Spring Security>>. An API that sends JavaScript to the browser as a string, such as [methodname]`executeJs()` with a string expression, throws a [classname]`ContentSecurityPolicyViolationException` in both production and development mode. However, the browser doesn't block anything the policy wouldn't allow, such as a request to an external API or an image from another origin, until the application runs as a production build. Test a production build of the application under the policy before you rely on it.
 
 In production mode, Vaadin generates a new nonce for every index HTML response. It puts the nonce on every `<script>` element and script preload link of the page. This includes the ones added by an [interfacename]`IndexHtmlRequestListener` or an `@Inline` annotation. Vaadin then sends a header such as:
 
@@ -155,12 +155,15 @@ To allow a resource that the default policy doesn't, such as an external API the
 VaadinServiceInitListener contentSecurityPolicySources() {
     return event -> event.addIndexHtmlRequestListener(response -> {
         ContentSecurityPolicy policy = response.getContentSecurityPolicy();
-        if (policy != null) { // null unless contentSecurityPolicy is strict
+        // null unless contentSecurityPolicy is strict and Vaadin sends the policy
+        if (policy != null) {
             policy.addSources("connect-src", "https://api.example.com");
         }
     });
 }
 ----
+
+When Spring Security sends the policy, the listener has no policy to change. Change the policy as described in <<#spring-security,Spring Security>> instead.
 
 The `data:` source in `connect-src` lets an [classname]`SvgIcon` load an icon from a `data:image/svg+xml` URL, because the browser fetches the source of the icon. It allows the page to read inline data, but not to run it as code. If a security scanner of the application reports it, and the application doesn't use `data:` URLs for icons, remove it by setting the directive again in the listener. Call it before any [methodname]`addSources()` call for `connect-src`, such as the one in the listener above, because [methodname]`setDirective()` replaces all the sources of the directive:
 
@@ -174,7 +177,7 @@ if (policy != null) {
 
 Leave `script-src` unchanged: it holds the nonce and `'strict-dynamic'`, so replacing it blocks every script on the page, and host sources added to it are ignored by the browser. To load a script from another origin instead, add a `<script>` element to the document, which gets the nonce automatically.
 
-Setting the `Content-Security-Policy` header another way, such as from a servlet filter that runs before Vaadin or the listener in <<#creating-random-nonce,Creating Random Nonce>>, isn't compatible with this. In production mode, the request fails if the header is already set when the page is written. This way, the page is never sent without Vaadin's own policy. A policy configured in Spring Security is the exception: Vaadin then uses the nonce of that policy and sends no policy of its own. See <<#spring-security,Spring Security>>.
+Setting the `Content-Security-Policy` header another way, such as from a servlet filter that runs before Vaadin or the listener in <<#creating-random-nonce,Creating Random Nonce>>, isn't compatible with this. In production mode, the request fails if the header is already set when the page is written. This way, the page is never sent without Vaadin's own policy. [since:com.vaadin:vaadin@V25.5]#A policy configured in Spring Security is the exception#: Vaadin then uses the nonce of that policy and sends no policy of its own. See <<#spring-security,Spring Security>>.
 
 
 [[preview-limitations]]
@@ -193,6 +196,8 @@ The `strict` mode has the following limitations:
 
 An application that uses Spring Security can configure the policy there. Spring Security then creates a nonce for each request and sends the policy. Vaadin puts that nonce on the scripts of the bootstrap page and sends no policy of its own.
 
+Use this together with the `strict` value of the `contentSecurityPolicy` parameter. With `off` or `warn`, the bootstrap page loads, but the browser blocks the JavaScript that the server sends as strings, such as the expression of [methodname]`executeJs()`.
+
 Configure the policy with [methodname]`contentSecurityPolicy()` of [classname]`VaadinSecurityConfigurer`:
 
 [source,java]
@@ -204,7 +209,7 @@ SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
 }
 ----
 
-Spring Security then sends the same policy that Vaadin sends in the `strict` mode. It sends the policy with every response of the security filter chain, not only with the bootstrap page. Other pages of the application can use the nonce for their own scripts. Spring Security stores it as a request attribute under the class name of [classname]`ContentSecurityPolicyNonce`.
+Spring Security then sends the same policy that Vaadin sends in the `strict` mode. It sends the policy with every response of the security filter chain, not only with the bootstrap page. Other pages of the application can use the nonce for their own scripts. Spring Security stores it as a request attribute named `_csp`, or the name set with [methodname]`nonceAttributeName()` in the second function described below.
 
 To change the policy, pass a function that receives the [classname]`ContentSecurityPolicy`:
 
@@ -225,9 +230,9 @@ http.with(vaadin(), vaadin -> vaadin.contentSecurityPolicy(policy -> {
 }, config -> config.requestMatchers("/app/**")));
 ----
 
-Calling [methodname]`contentSecurityPolicy()` on [classname]`VaadinSecurityConfigurer` replaces a policy that the same filter chain configures with [methodname]`HttpSecurity.headers()`. If the application has disabled the headers of Spring Security for the filter chain, only the `Content-Security-Policy` header is added.
+The request matcher must cover the routes of the application. A bootstrap page outside it is sent without a policy.
 
-Use it together with the `strict` value of the `contentSecurityPolicy` parameter. With `off` or `warn`, the bootstrap page loads, but the browser blocks the JavaScript that the server sends as strings, such as the expression of [methodname]`executeJs()`.
+Calling [methodname]`contentSecurityPolicy()` on [classname]`VaadinSecurityConfigurer` replaces a policy that the same filter chain configures with [methodname]`HttpSecurity.headers()`. If the application has disabled the headers of Spring Security for the filter chain, only the `Content-Security-Policy` header is added.
 
 Spring Security sends the policy in development mode too, and Vaadin puts the nonce on the scripts there as well. This differs from an application without Spring Security, where no policy is sent in development mode.
 
