@@ -8,7 +8,9 @@ examples. Other diagrams do not follow these rules, including several in
 `articles/building-apps` (such as `layers.svg` and the API and SPI diagrams)
 that use an earlier blue and green. Older diagrams elsewhere use Montserrat
 text, the cyan and red of an earlier Vaadin brand, or Mermaid defaults. Do not
-copy the colors or style of any of these.
+copy the colors or style of any of these. The few values in this chapter that
+neither reference example shows are marked where they appear, with the diagram
+they come from.
 
 The accessibility rules in the
 [Documentation Style Guide](../articles/contributing/docs/styleguide.adoc)
@@ -73,8 +75,12 @@ to get the size the reader sees.
 - **Font**: `font-family="Helvetica Neue, Helvetica, Arial, sans-serif"` on the
   root `svg` element. Use `Menlo, DejaVu Sans Mono, monospace` only for code,
   such as an annotation or a file name.
-- **Sizes**: 30 for the title of a region, 28 for the label of a box, 22–25 for
-  a second line in a box or an annotation next to an arrow. Do not go below 22.
+- **Sizes**: 30 for the title of a region, and 28 for a region nested inside
+  two others. 28 for the label of a box; when a label does not fit its box, go
+  down to 25 rather than widening the box beyond its neighbors. A label that
+  wraps onto a second line keeps its size on both lines. 22 for a secondary
+  note under a label, and 22–25 for an annotation next to an arrow or a region.
+  Do not go below 22.
 - **Color**: `#222222` on light fills, `#FFFFFF` on the saturated blue fill, and
   `#555555` for a second, less important line in a box.
 - **Wording**: use the same names as the text of the page, with the same
@@ -105,8 +111,13 @@ each box from the table and use its colors exactly.
 | Detail of a UI part: a method, a field, an interface                           | `#FFFFFF` | `#2E9BEA` | `#222222` |
 | Application layer (region)                                                     | `#17B05C` | `#0D6B38` | `#0B2E19` |
 | Application part: a service, a repository                                      | `#ADF5C8` | `#5EC98A` | `#222222` |
-| External system: a database, another application                               | `#FFFFFF` | `#7F7F7F` | `#222222` |
-| Build time (region, dashed)                                                    | `#F5F5F5` | `#C4C4C4` | `#222222` |
+| External system: a database, another application \*                           | `#FFFFFF` | `#7F7F7F` | `#222222` |
+| Build time (region, dashed) \*                                                 | `#F5F5F5` | `#C4C4C4` | `#222222` |
+
+\* Neither reference example has this role. The values come from
+`architecture/images/overview.svg` and
+`architecture/images/component-architecture.svg`, which use them; take only
+these rows from those diagrams, not their other colors or sizes.
 
 The colors encode the layer, not who wrote the code. A view is a UI part
 whether the application developer wrote it or Vaadin provides it; a service is
@@ -123,7 +134,10 @@ and add the role to this table in the same pull request.
 Some diagrams show parts that are peers rather than layers, such as packages
 that depend on each other or separate microservices. Give each peer its own hue
 so that the reader can tell them apart, with a light fill and a saturated
-stroke of the same hue:
+stroke of the same hue. Neither reference example has peers. The hues come from
+the earlier package and microservice diagrams in `articles/building-apps`, such
+as `architecture/images/api-dependency.svg`; take only the hues from them, and
+use `#22B4FF` for the blue stroke even where they use `#22B3FF`:
 
 | Hue    | Fill      | Stroke    |
 | ------ | --------- | --------- |
@@ -144,10 +158,15 @@ the reader needs, explain it in the text of the page.
 
 ## Shapes
 
-- **Boxes**: rectangles with rounded corners. Use a radius of 6 for a part,
-  8–10 for a nested region, and 14 for an outer region such as the browser or
-  the server.
-- **Strokes**: 6 wide for parts and outer regions, 5 for nested regions.
+- **Boxes**: rectangles with rounded corners. The radius follows the nesting
+  depth: 14 for an outer region at the edge of the canvas, such as the browser
+  or the server, 10 for a region inside one other region, 8 for a region inside
+  two, and 6 for a part. The same role can take different radii: the
+  application layer is an outer region in `mvp.svg` and a region inside the
+  server in `request-flow.svg`.
+- **Strokes**: 6 wide for outer regions, layer regions (the outer UI layer
+  region and the application layer) and colored parts; 5 for regions nested
+  inside a layer, such as a `UI` or a view, and for white detail boxes.
 - **Nesting**: draw a part inside the region it belongs to. Leave at least
   30 pixels between a box and the edge of its region, and put the title of the
   region at the top center.
@@ -166,7 +185,10 @@ the reader needs, explain it in the text of the page.
   to turn. Use an open chevron as the arrowhead, defined once as a `marker`
   per color.
 - Use a double-headed arrow only for a two-way exchange, such as the
-  synchronization between the client engine and the server.
+  synchronization between the client engine and the server. Neither reference
+  example has one; draw it as a single line with the same marker at both ends
+  (`marker-start` and `marker-end`, which the `orient="auto-start-reverse"` of
+  the marker turns the right way).
 - Put an arrow label in 22–25 pixel text next to the middle of the arrow, not
   on top of it.
 

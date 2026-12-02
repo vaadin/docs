@@ -183,8 +183,10 @@ changing TypeScript examples. `mvn test` must pass.
 
 Draw a diagram as an SVG source next to the PNG that the page shows, and start
 the SVG with the command that regenerates the PNG. Use the colors, font and
-sizes in `guidelines/images.md`, and give the same role the same color as in
-the other diagrams.
+sizes in `guidelines/images.md`. Follow its two reference examples,
+`architecture/images/request-flow.svg` and `views/images/mvp.svg` in
+`articles/building-apps`; most other diagrams use older colors and are not
+models to copy.
 
 Give every image an alt text, and explain in the text everything the image
 shows.
