@@ -127,13 +127,9 @@ public class CalciteQueryExecutor implements QueryExecutor {
 
     @Override
     public List<Map<String, Object>> executeQuery(String query) {
-        var sql = query.strip();
-        if (sql.endsWith(";")) { // <2>
-            sql = sql.substring(0, sql.length() - 1);
-        }
         try (var connection = openConnection();
                 var statement = connection.createStatement();
-                var resultSet = statement.executeQuery(sql)) {
+                var resultSet = statement.executeQuery(query)) {
             var metaData = resultSet.getMetaData();
             var rows = new ArrayList<Map<String, Object>>();
             while (resultSet.next()) {
@@ -149,38 +145,37 @@ public class CalciteQueryExecutor implements QueryExecutor {
             for (Throwable t = e; t != null; t = t.getCause()) {
                 if (t instanceof SqlParseException
                         || t instanceof CalciteContextException) {
-                    throw new ToolException(t.getMessage(), e); // <3>
+                    throw new ToolException(t.getMessage(), e); // <2>
                 }
             }
             throw new IllegalStateException("Query failed", e);
-        } catch (AssertionError e) { // <4>
+        } catch (AssertionError e) { // <3>
             throw new IllegalStateException("Query failed", e);
         }
     }
 
     private Connection openConnection() throws SQLException {
         var properties = new Properties();
-        properties.setProperty("lex", "MYSQL_ANSI"); // <5>
-        properties.setProperty("conformance", "MYSQL_5"); // <6>
-        properties.setProperty("parserFactory", // <7>
+        properties.setProperty("lex", "MYSQL_ANSI"); // <4>
+        properties.setProperty("conformance", "MYSQL_5"); // <5>
+        properties.setProperty("parserFactory", // <6>
                 "org.apache.calcite.sql.parser.babel.SqlBabelParserImpl#FACTORY");
         var connection = DriverManager.getConnection("jdbc:calcite:",
                 properties);
         var calcite = connection.unwrap(CalciteConnection.class);
-        calcite.getRootSchema().add(SCHEMA_NAME, adapterSchema); // <8>
+        calcite.getRootSchema().add(SCHEMA_NAME, adapterSchema); // <7>
         calcite.setSchema(SCHEMA_NAME);
         return connection;
     }
 }
 ----
 <1> A description of example tables. Replace it with one for the tables of your adapter, as described in <<#describe-schema,Describe the Schema for the LLM>>.
-<2> Calcite rejects a query that ends with a semicolon, and an LLM may write one.
-<3> Calcite reports SQL parse and validation errors as a [classname]`SqlParseException` or a [classname]`CalciteContextException` in the cause chain of the [classname]`SQLException`. Their messages describe the problem in the SQL, so the query executor relays them in a [classname]`ToolException` for the LLM to correct its query. The message of the [classname]`SQLException` itself can include the error text of your backend, so other failures get a generic message.
-<4> Some failures arrive as an [classname]`AssertionError` instead of an exception. The error handling of the controllers covers only exceptions.
-<5> Lets queries name tables and columns without quotes. Calcite's default converts unquoted names to upper case and matches names case-sensitively. A query for `products` then doesn't find a table of that name. `MYSQL_ANSI` matches names in any case. A query that sorts the grid's rows has the sort columns in double quotes, and `MYSQL_ANSI` reads those as names.
-<6> Accepts SQL that an LLM may write and that Calcite rejects by default, such as grouping by a column alias or position, and `!=`. By default, Calcite also pads the string literals of a `CASE` or `UNION` with spaces to the same length. A label `'low'` next to `'higher'` gets three trailing spaces and no longer equals a column value. This setting turns the padding off.
-<7> LLMs often use SQL keywords such as `value` or `year` as column aliases. Calcite's Babel parser accepts many of them as names.
-<8> Adds the adapter's schema to the connection and makes it the default schema, so that queries can name its tables without a prefix.
+<2> Calcite reports SQL parse and validation errors as a [classname]`SqlParseException` or a [classname]`CalciteContextException` in the cause chain of the [classname]`SQLException`. Their messages describe the problem in the SQL, so the query executor relays them in a [classname]`ToolException` for the LLM to correct its query. The message of the [classname]`SQLException` itself can include the error text of your backend, so other failures get a generic message.
+<3> Some failures arrive as an [classname]`AssertionError` instead of an exception. The error handling of the controllers covers only exceptions.
+<4> Lets queries name tables and columns without quotes. Calcite's default converts unquoted names to upper case and matches names case-sensitively. A query for `products` then doesn't find a table of that name. `MYSQL_ANSI` matches names in any case. A query that sorts the grid's rows has the sort columns in double quotes, and `MYSQL_ANSI` reads those as names.
+<5> Accepts SQL that an LLM may write and that Calcite rejects by default, such as grouping by a column alias or position, and `!=`. By default, Calcite also pads the string literals of a `CASE` or `UNION` with spaces to the same length. A label `'low'` next to `'higher'` gets three trailing spaces and no longer equals a column value. This setting turns the padding off.
+<6> LLMs often use SQL keywords such as `value` or `year` as column aliases. Calcite's Babel parser accepts many of them as names.
+<7> Adds the adapter's schema to the connection and makes it the default schema, so that queries can name its tables without a prefix.
 
 Calcite's https://calcite.apache.org/docs/adapter.html#jdbc-connect-string-parameters[JDBC connection reference] describes the connection properties. The `MYSQL_ANSI` and `MYSQL_5` values are named after the SQL dialect whose rules Calcite follows when it reads a query. They don't depend on the backend and apply with any adapter.
 
