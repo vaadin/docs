@@ -16,7 +16,9 @@ in.
 
 Put new how-to content in `articles/building-apps`, not in `articles/flow`.
 `articles/flow` is the Reference Guide, the reference documentation of the
-framework for both Flow views and React views.
+framework for both Flow views and React views. Content about setting up or
+using AI coding agents with Vaadin goes in `articles/agentic-development`,
+both how-to and reference.
 
 Search for the topic before adding a page or a section. When it is already
 covered, extend that page or link to it instead of explaining it again.
@@ -175,7 +177,19 @@ Comment arguments whose meaning is not obvious from the call, such as `null`
 passed for a filter.
 
 Run `mvn spotless:apply` after changing Java examples and `npm run lint` after
-changing TypeScript examples. `mvn compile` must pass.
+changing TypeScript examples. `mvn test` must pass.
+
+## Images & Diagrams
+
+Draw a diagram as an SVG source next to the PNG that the page shows, and start
+the SVG with the command that regenerates the PNG. Use the colors, font and
+sizes in `guidelines/images.md`. Follow its two reference examples,
+`architecture/images/request-flow.svg` and `views/images/mvp.svg` in
+`articles/building-apps`; most other diagrams use older colors and are not
+models to copy.
+
+Give every image an alt text, and explain in the text everything the image
+shows.
 
 ## Component Pages
 
