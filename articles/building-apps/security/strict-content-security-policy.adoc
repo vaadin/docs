@@ -39,13 +39,9 @@ vaadin.contentSecurityPolicy=warn
 
 Without Spring Boot, set `contentSecurityPolicy` as described in <<{articles}/flow/configuration/properties#,Configuration Properties>>.
 
-The `warn` mode works in development mode, too. Start the application, and use every view and feature, so that each call runs at least once. Each call is logged as a warning with a [classname]`ContentSecurityPolicyViolationException`, whose stack trace starts at the API that sent the string, and usually leads to the code that called it. The call can be in your own code, in a Vaadin UI component, or in an add-on.
+The `warn` mode works in development mode, too. Start the application, and use every view and feature, so that each call runs at least once. Each call is logged as a warning with a [classname]`ContentSecurityPolicyViolationException`, whose stack trace starts at the API that sent the string, and leads to the code that called it. The message says so when the trace doesn't reach your code. The call can be in your own code, in a Vaadin UI component, or in an add-on.
 
-Some APIs send their string only when the response is written, so the stack trace has only framework frames. The first frame then tells you which API it is. Search your code for its calls:
-
-- [classname]`LitRenderer.setElementRenderer`: a [methodname]`LitRenderer.of(String)` template
-- [classname]`StringFunctionReporter` in the Charts package: a chart option set with a string, such as [methodname]`Tooltip.setFormatter(String)`
-- [classname]`ShortcutRegistration`: [methodname]`Shortcuts.setShortcutListenOnElement(String, Component)`. The message calls it a [methodname]`JsFunction.of()` call, and the method name it suggests doesn't fit. Use the replacement in the table below instead.
+Some APIs, such as [methodname]`LitRenderer.of(String)` and chart options set with a string, send their JavaScript only when the response is written, so the stack trace doesn't reach your code. The message then quotes the JavaScript, such as the template or the function of the option, and says what to replace it with. Search your code for the quoted JavaScript.
 
 Some string-based APIs, such as [methodname]`addEventData(String)` and [methodname]`setShortcutListenOnElement(String, Component)`, are deprecated, so the deprecation warnings of the compiler are a second list of calls to change. Not every such call is logged. For example, [methodname]`addEventData(String)` with a plain property path, such as `event.target.value`, works under the policy and isn't logged, but you should still replace it.
 
@@ -368,12 +364,15 @@ The policy that Vaadin sends allows resources only from the origin of the applic
 
 Add the sources that the application needs in an [interfacename]`IndexHtmlRequestListener`, as described in <<{articles}/flow/security/protections/content-security-policy#built-in-strict-csp,Built-in Strict Content Security Policy>>. Keep `script-src` unchanged. To load a script from another origin, add a `<script>` element to the page, which gets the nonce automatically.
 
-The default policy has no `frame-src`, `media-src`, or `manifest-src` directive, so the browser uses `default-src 'self'` for them. Adding a source to such a directive creates it with only that source, so add `'self'` too, if the page needs it:
+The default policy has no `frame-src`, `media-src`, or `manifest-src` directive, so the browser uses `default-src 'self'` for them. Adding a source to such a directive creates it with the sources it fell back to, so it only allows more:
 
 [source,java]
 ----
-policy.addSources("frame-src", "'self'", "https://www.openstreetmap.org");
+// Sends frame-src 'self' https://www.openstreetmap.org
+policy.addSources("frame-src", "https://www.openstreetmap.org");
 ----
+
+[methodname]`setDirective()` replaces all the sources of a directive instead. The same applies to the policy that you change for Spring Security, described below.
 
 Directives of your own, such as `frame-ancestors` or `upgrade-insecure-requests`, go into the same listener.
 
@@ -387,7 +386,8 @@ http.with(vaadin(), vaadin -> vaadin.contentSecurityPolicy(policy -> policy
         .addSources("img-src", "https://cdn.example.com")
         .setDirective("frame-ancestors", "'self'")));
 ----
- See <<{articles}/flow/security/protections/content-security-policy#spring-security,Spring Security>>.
+
+See <<{articles}/flow/security/protections/content-security-policy#spring-security,Spring Security>>.
 
 The `strict` mode replaces the <<{articles}/flow/security/protections/content-security-policy#creating-random-nonce,manual nonce>> and the <<{articles}/flow/security/protections/content-security-policy#function-execution-eval-calls,manual overrides of the `Function` constructor and `eval()`>>. If your application uses them, remove its nonce listener and the script with the overrides when you switch.
 
