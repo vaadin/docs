@@ -60,6 +60,9 @@ Replace each logged call in your own code with the API that runs JavaScript from
 | [methodname]`Element.executeJs(String, Object...)` and [methodname]`Page.executeJs(String, Object...)`
 | A method of a [interfacename]`JsInvokers` interface, called through [methodname]`executeJs(Class)`. See <<{articles}/flow/component-internals/element-api/calling-javascript#declaring-javascript,Declaring JavaScript in Java>>.
 
+| [methodname]`executeJs(String, Object...)` that calls a function of a frontend module through a global variable, such as `window.Vaadin.myConnector`
+| A [interfacename]`JsInvokers` method that imports the function with [annotationname]`@JsDefinitionImport`, or a [interfacename]`JsModuleInvokers` interface called through [methodname]`Page.executeModuleJs(Class)`. See <<#call-functions-of-frontend-modules,Call Functions of Frontend Modules>>.
+
 | [methodname]`JsFunction.of()`
 | A method that returns [classname]`JsFunction` in a [interfacename]`JsSnippets` interface. See <<{articles}/flow/component-internals/element-api/calling-javascript#declaring-snippets,Declaring Snippets>>.
 
@@ -126,6 +129,8 @@ getElement().executeJs(ScrollJs.class).scrollTo(position);
 
 The build generates a function into the bundle for each method of the interface.
 
+A method that only calls a JavaScript function of the element needs no expression. Without [annotationname]`@JsExpression`, the method calls the function of the element that has the same name, with the arguments of the call. For example, `void showPopover();` runs `this.showPopover()`. This works only through [methodname]`Element.executeJs(Class)`, because a call through the page doesn't run on an element.
+
 
 [[pass-changing-values-as-parameters]]
 === Pass Changing Values as Parameters
@@ -147,6 +152,59 @@ public interface ColorJs extends JsInvokers {
 ----
 
 If the varying part is itself code, such as one of several functions, declare one method for each of them.
+
+
+[[call-functions-of-frontend-modules]]
+=== Call Functions of Frontend Modules
+
+Code often reaches a function of a frontend module through a global variable that the module sets, for example a connector:
+
+[source,java]
+----
+getElement().executeJs("window.Vaadin.myChart.init(this, $0)", options);
+----
+
+Declare the call with [annotationname]`@JsDefinitionImport` instead. It imports what the module exports, the same way as a JavaScript `import` statement, so the module doesn't need to set a global variable:
+
+[source,java]
+----
+@JsDefinition
+@JsDefinitionImport(from = "./my-chart.js", exports = "init")
+public interface MyChartJs extends JsInvokers {
+
+    @JsExpression("init(this, $0)")
+    void init(JsonNode options);
+}
+----
+
+[source,java]
+----
+getElement().executeJs(MyChartJs.class).init(options);
+----
+
+The module is loaded by the first call that needs it. The call waits for the module, so its JavaScript runs after the calls that follow it in the same round trip. When later calls depend on it, such as calls to a connector that the first call sets up, declare the functions in an interface that extends [interfacename]`JsModuleInvokers` instead. Its modules are loaded with the views that use it, so its calls run in order. In the JavaScript, the module is `this`, and a method without [annotationname]`@JsExpression` calls the function of the module with the same name:
+
+[source,java]
+----
+@JsDefinition
+@JsDefinitionImport(from = "./my-chart.js")
+public interface MyChartConnector extends JsModuleInvokers {
+
+    // Runs this.init($0, $1), where this is the module
+    void init(Element chart, JsonNode options);
+}
+----
+
+[source,java]
+----
+addAttachListener(event -> event.getUI().getPage()
+        .executeModuleJs(MyChartConnector.class)
+        .init(getElement(), options));
+----
+
+An [classname]`Element` argument arrives as `null` when the element isn't attached when Vaadin sends the call. That's why the example makes the call when the component is attached.
+
+A path starting with `./` is resolved like the path of a [annotationname]`@JsModule`. The build fails when it can't find the file. See <<{articles}/flow/component-internals/element-api/calling-javascript#importing-module-exports,Importing Module Exports>> for the details.
 
 
 [[declare-lit-renderer-templates]]
@@ -262,6 +320,8 @@ Keep the `strict` mode in the tests that run against a production build, so that
 An add-on works under a strict policy when it sends no JavaScript as a string, and its frontend files compile no JavaScript from strings.
 
 For the Java code, replace every string-based API as listed in <<#replace-string-javascript,Replace String JavaScript>>. Declare the [annotationname]`@JsDefinition` interfaces in the add-on JAR. The build of the application puts their JavaScript into the bundle when it reaches the classes of the add-on that use them. Never build JavaScript from changing values: pass them as parameters, as described in <<#pass-changing-values-as-parameters,Pass Changing Values as Parameters>>.
+
+Connectors and other frontend modules that the Java code calls through a global variable can stay plain modules. Call their functions as described in <<#call-functions-of-frontend-modules,Call Functions of Frontend Modules>>. Put the modules in the frontend folder of the JAR, like the files of a [annotationname]`@JsModule`. A module that the build can't find stops the build of every application that uses the add-on.
 
 For the frontend files, avoid the code that the browser blocks under the policy:
 
