@@ -646,7 +646,8 @@ Do this in an [interfacename]`IndexHtmlRequestListener`, because Vaadin sends th
 VaadinServiceInitListener mapContentSecurityPolicy() {
     return event -> event.addIndexHtmlRequestListener(response -> {
         ContentSecurityPolicy policy = response.getContentSecurityPolicy();
-        if (policy != null) { // null unless contentSecurityPolicy is strict
+        // null unless contentSecurityPolicy is strict and Vaadin sends the policy
+        if (policy != null) {
             // The map service of the application
             policy.addSources("img-src", "https://maps.example.com");
             // The default OpenStreetMap source
@@ -656,9 +657,21 @@ VaadinServiceInitListener mapContentSecurityPolicy() {
 }
 ----
 
+When Spring Security sends the policy, the listener has no policy to change.
+Add the origins in the security configuration instead:
+
+[source,java]
+----
+http.with(vaadin(), vaadin -> vaadin.contentSecurityPolicy(policy -> policy
+        .addSources("img-src", "https://maps.example.com")
+        .addSources("img-src", "https://*.tile.openstreetmap.org")));
+----
+
+See <<{articles}/flow/security/protections/content-security-policy#spring-security,Content Security Policy with Spring Security>> for details.
+
 The default marker and cluster icons, and icons that are configured with a [classname]`DownloadHandler`, are served by the application itself, so the policy already allows them.
 
-Vaadin sends the policy only in production mode.
+Vaadin sends the policy only in production mode, while Spring Security sends it in development mode too.
 Test a production build of the application to see whether the browser blocks any map images.
 
 
