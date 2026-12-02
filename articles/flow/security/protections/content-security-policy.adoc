@@ -155,7 +155,7 @@ To allow a resource that the default policy doesn't, such as an external API the
 VaadinServiceInitListener contentSecurityPolicySources() {
     return event -> event.addIndexHtmlRequestListener(response -> {
         ContentSecurityPolicy policy = response.getContentSecurityPolicy();
-        if (policy != null) { // null unless contentSecurityPolicy is strict
+        if (policy != null) { // null in the other modes, or when Spring Security sends the policy, see <<#spring-security,Spring Security>>
             policy.addSources("connect-src", "https://api.example.com");
         }
     });
@@ -192,24 +192,36 @@ The `strict` mode has the following limitations:
 [[spring-security]]
 === Spring Security
 
-Spring Security can send a `Content-Security-Policy` header of its own, which an application configures with [methodname]`contentSecurityPolicy()` in the security filter chain. In the `strict` mode, the bootstrap page carries only the policy of Vaadin. The directives configured in Spring Security aren't merged into it, and nothing is logged about that.
+Spring Security can send a `Content-Security-Policy` header of its own, configured with [methodname]`contentSecurityPolicy()` on `HttpSecurity.headers()`, or with [methodname]`VaadinSecurityConfigurer.contentSecurityPolicy()`. When the security filter chain of a request has such a policy, Vaadin puts the nonce of Spring Security on the scripts and module preload links of the page instead of creating its own, and sends no `Content-Security-Policy` header of its own: the page is sent with exactly the policy that Spring Security is configured to send, and [methodname]`IndexHtmlResponse.getContentSecurityPolicy()` returns `null`. This applies in the `off` and `warn` modes too, not only in `strict`, and in development mode as well as in production mode, because the nonce comes from Spring Security either way.
 
-Add the directives that the bootstrap page needs to the [classname]`ContentSecurityPolicy` of the response instead:
+[methodname]`VaadinSecurityConfigurer.contentSecurityPolicy()` configures Spring Security with the policy that a Vaadin page in the `strict` mode needs:
 
 [source,java]
 ----
 @Bean
-VaadinServiceInitListener contentSecurityPolicyDirectives() {
-    return event -> event.addIndexHtmlRequestListener(response -> {
-        ContentSecurityPolicy policy = response.getContentSecurityPolicy();
-        if (policy != null) { // null unless contentSecurityPolicy is strict
-            policy.setDirective("frame-ancestors", "'none'");
-        }
-    });
+SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    return http.with(VaadinSecurityConfigurer.vaadin(), configurer -> {
+        configurer.contentSecurityPolicy();
+    }).build();
 }
 ----
 
-The other responses of the application keep the policy configured in Spring Security. These are the files of the frontend bundle, downloads, and the responses that Spring Security writes itself, such as an access denied response.
+This replaces a policy configured with `HttpSecurity.headers()` for the same filter chain. Add what the application needs on top of it with a customizer, which gets the policy before it's given to Spring Security:
+
+[source,java]
+----
+configurer.contentSecurityPolicy(policy -> policy
+        .addSources("img-src", "https://cdn.example.com")
+        .setDirective("form-action", "'self'"));
+----
+
+A second customizer sets the other options of the Content Security Policy configuration of Spring Security, such as the requests the policy is sent for. Only use [methodname]`contentSecurityPolicy()` when the application runs with `vaadin.contentSecurityPolicy=strict`: in the other modes, the page loads under it, but JavaScript that Vaadin runs from strings is blocked.
+
+A policy configured by hand, with `HttpSecurity.headers()` or another way, must allow the nonce in `script-src`, with the `'nonce-{nonce}'` placeholder that Spring Security replaces with the nonce of each request, and what Vaadin needs otherwise, such as `'unsafe-inline'` in `style-src`. A `script-src` directive without the placeholder blocks every script of the page, which the browser console reports.
+
+A policy that a request matcher limits to other paths, or a report-only policy, leaves a Vaadin page without a policy that restricts its scripts, because Spring Security sends none for that page and Vaadin then sends none either. This follows the configuration, and nothing reports it: make sure the policy covers every path that serves a Vaadin page.
+
+The other responses of the application keep the policy configured in Spring Security, unaffected by Vaadin. These are the files of the frontend bundle, downloads, and the responses that Spring Security writes itself, such as an access denied response.
 
 
 [discussion-id]`B5E8EEC6-0F7E-49C5-8121-0906827BE4A5`
