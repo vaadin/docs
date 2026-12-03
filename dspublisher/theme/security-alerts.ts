@@ -37,6 +37,7 @@ const TRACKING_LABEL = 'docs-v8';
 const simulate = import.meta.env.DEV;
 
 const TAG_NAME = 'docs-v8-security-alerts';
+const HIDDEN_CLASS = 'v8sa-hidden';
 
 declare global {
   interface Window {
@@ -320,7 +321,12 @@ function updateBanner() {
   clearTimeout(retryTimeout);
   const article = document.querySelector('article.ArticleLayout');
   const banner = document.querySelector(TAG_NAME);
-  const show = !!article && currentSlug() !== null && !isHidden();
+  const hidden = isHidden();
+  const show = !!article && currentSlug() !== null && !hidden;
+
+  // The one-line End of Life notice in the site header (the banner in the
+  // front matter of the docs home page) only shows while this banner is hidden
+  document.documentElement.classList.toggle(HIDDEN_CLASS, hidden && !banner);
 
   if (!show || !article) {
     // A banner that was just used to sign up stays to show the confirmation
