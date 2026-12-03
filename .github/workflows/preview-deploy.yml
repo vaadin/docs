@@ -3,7 +3,6 @@ name: Preview Deploy
 on:
   pull_request:
     types: [opened, synchronize, reopened, closed]
-    branches: [main]
 
 concurrency:
   group: preview-${{ github.event.pull_request.number }}
@@ -16,7 +15,7 @@ env:
 jobs:
   build-and-deploy:
     if: github.event.action != 'closed'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       pull-requests: write
@@ -24,9 +23,23 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          # Full history (and all branches) is needed to diff against the merge
+          # base with the PR's base branch, which isn't always main
+          fetch-depth: 0
+
+      - name: Generate change manifest
+        env:
+          PREVIEW_URL: https://${{ env.FLY_APP }}.fly.dev
+          # Diff against the branch the PR targets, so a stacked PR lists only
+          # its own changes instead of the whole stack
+          PREVIEW_BASE_REF: origin/${{ github.event.pull_request.base.ref }}
+          # The PR head commit (GITHUB_SHA is the synthetic merge ref on PRs)
+          GITHUB_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/generate-preview-changes.mjs
 
       - name: Set up Fly CLI
-        uses: superfly/flyctl-actions/setup-flyctl@master
+        uses: superfly/flyctl-actions/setup-flyctl@fc53c09e1bc3be6f54706524e3b82c4f462f77be # v1.5
 
       - name: Create Fly app (if not exists)
         run: |
@@ -46,6 +59,8 @@ jobs:
           [http_service]
             internal_port = 8210
             force_https = true
+            auto_stop_machines = "stop"
+            min_machines_running = 0
 
           [[vm]]
             size = "shared-cpu-1x"
@@ -57,7 +72,8 @@ jobs:
           flyctl deploy \
             --ha=false \
             --remote-only \
-            --build-arg VAADIN_PRO_KEY="${{ secrets.VAADIN_PRO_KEY }}"
+            --build-arg VAADIN_PRO_KEY="${{ secrets.VAADIN_PRO_KEY }}" \
+            --build-arg DOCS_SITE_URL="https://${{ env.FLY_APP }}.fly.dev"
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
 
@@ -65,24 +81,21 @@ jobs:
         uses: marocchino/sticky-pull-request-comment@v2
         with:
           header: preview-deploy
-          message: |
-            ### Preview Deployment
-
-            This PR has been deployed for preview.
-
-            **URL:** https://${{ env.FLY_APP }}.fly.dev
-
-            _Built from ${{ github.sha }}_
+          path: preview-comment.md
 
   cleanup:
     if: github.event.action == 'closed'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - name: Set up Fly CLI
-        uses: superfly/flyctl-actions/setup-flyctl@master
+        uses: superfly/flyctl-actions/setup-flyctl@fc53c09e1bc3be6f54706524e3b82c4f462f77be # v1.5
 
       - name: Destroy Fly app
         run: |
-          flyctl apps destroy "${{ env.FLY_APP }}" --yes 2>/dev/null || true
+          if flyctl apps list --json | jq -e --arg name "${{ env.FLY_APP }}" '.[] | select(.Name == $name)' > /dev/null; then
+            flyctl apps destroy "${{ env.FLY_APP }}" --yes
+          else
+            echo "App ${{ env.FLY_APP }} does not exist, nothing to destroy"
+          fi
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

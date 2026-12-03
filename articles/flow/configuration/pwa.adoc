@@ -11,7 +11,7 @@ order: 90
 
 Some extra configuration enables a Vaadin application to run as a _Progressive Web Application_ (PWA). PWAs aim to give the same experience as native applications, with a user-friendly installation flow, and a capability to work offline. They look like a regular application in the home screen of a mobile device or in the application menus of a desktop operating system. A PWA needs some metadata, such as name, description, and icon, which are used by the operating system to display information about the application.
 
-To enable offline use, TypeScript needs to be used to provide the offline views. https://vaadin.com/hilla[Hilla] is the recommended framework to build client-side views.
+To enable offline use, write the views that need to work offline as <<{articles}/flow/react-views#,React views>>, which run in the browser. The service worker then caches them and serves them offline, as described in <<offline,PWA Offline Experience>>.
 
 For a generic introduction to PWA, see the article on https://vaadin.com/pwa[What are Progressive Web Applications and Why Build a PWA].
 
@@ -173,6 +173,12 @@ The service worker can only respond to full navigation events, such as refresh o
 
 The service worker uses https://developers.google.com/web/tools/workbox/[Google Workbox] to cache resources.
 
+=== Updating the Service Worker
+
+When you deploy a new build, the browser installs its service worker in the background, but doesn't activate it right away. The new worker activates only after every open window and tab of the application is closed, so that windows still running the previous build can keep loading files, such as lazy-loaded views, from its cache.
+
+Reloading a single window or tab doesn't activate the new worker either, because the page stays a client of the old worker throughout the navigation. As long as a window or tab from the previous build remains open, any offline request, or any request the old worker answers from its cache, keeps serving the previous build. Closing every window and tab of the application lets the new worker activate and take over. Deploying a fix for a broken service worker has the same limitation: it can't replace the broken worker while a window of the application stays open.
+
 [[service-worker.cache-resources]]
 === Defining Custom Cache Resources
 
@@ -204,22 +210,38 @@ To ensure that your custom service worker deals with offline support and resourc
 
 PWAs need at least three icons: a favicon for the browser page, a device icon for the installed application, and an icon used on the splash screen of the installed application.
 
+When the application shell has the `@PWA` annotation, Vaadin generates these icons from a single icon image. It resizes the image and uses it for the following:
+
+* Favicon links in the page header, at 16 &times; 16, 32 &times; 32, and 96 &times; 96 pixels.
+* Apple touch icon at 180 &times; 180 pixels, used for home screen shortcuts and bookmarks on iOS.
+* Icons in the <<manifest,manifest>> at 144 &times; 144, 192 &times; 192, and 512 &times; 512 pixels, used when the application is installed and for its splash screen on Android.
+* Splash screen images for iOS devices.
+* Logo on the generated <<offline,offline page>>.
+
+.Icons require the `@PWA` annotation
+[NOTE]
+Icons are generated only when the application shell has the `@PWA` annotation. Without it, Vaadin adds no icon links to the page header and serves no default icon, so browsers fall back to requesting [filename]`/favicon.ico` from the root of the application. To use a favicon without enabling PWA, add a [filename]`favicon.ico` file to the root of your static web resources, or add the favicon links yourself with <<{articles}/flow/advanced/modifying-the-bootstrap-page#application-shell-configurator,`AppShellSettings.addFavIcon()`>>.
+
 === Using a Custom Icon
 
-Vaadin uses and serves default PWA icons automatically, but you can use a custom icon.
+When the `@PWA` annotation is present, Vaadin uses and serves default PWA icons automatically, but you can use a custom icon.
 
 To use a custom icon image:
 
 . Create an icon image named [filename]`icon.png`.
 The icon must be in `PNG` format.
-. Add the image to `icons/` in your static web resources (`src/main/resources/META-INF/resources/icons/` in Spring projects, `src/main/webapp/icons/` for non-Spring projects).
+. Add the image to [filename]`src/main/resources/META-INF/resources/icons/`, in Spring and non-Spring projects alike.
 
-Vaadin automatically scans for an image named [filename]`icon.png` in the `*/icons*` folder in the `webapp` resources folder.
-It uses this image to create appropriately sized images for different devices.
-If no icon is found, the default image is used as a fallback.
+The production build reads the icon from the classpath, at [filename]`META-INF/resources/icons/icon.png`, and generates appropriately sized icons for different devices from it.
+An icon that is only in the servlet context, such as [filename]`src/main/webapp/icons/icon.png`, isn't found there, even if development mode shows it.
+If Vaadin doesn't find the icon, it uses the default image -- the Vaadin logo -- as a fallback.
 
 To ensure that all resized images are attractive, use an image of at least 512 &times; 512 pixels.
 This is only large enough to be scaled down, as scaling up can cause pixelation.
+
+Because the favicon links that Vaadin adds take precedence over [filename]`/favicon.ico`, replacing [filename]`icon.png` is enough to change the favicon as well. A separate [filename]`favicon.ico` file is ignored by most browsers when the `@PWA` annotation is present.
+
+The splash screen images for iOS devices show the icon centered on a background. The background is filled with the color of the top-left pixel of the icon image, so make sure that this pixel has the background color you want.
 
 
 === Overriding Generated Icons
@@ -229,7 +251,7 @@ All generated images are named using the [filename]+++icon-[width]x[height].png+
 To override a generated image:
 
 . Create an image of the size you want to override and name it using the notation mentioned above; for example, `icon-1125x2436.png` for a custom high-resolution splash screen image for iOS devices.
-. Add the image to `icons/` in your static web resources (`src/main/resources/META-INF/resources/icons/` in Spring projects, `src/main/webapp/icons/` for non-Spring projects).
+. Add the image to [filename]`src/main/resources/META-INF/resources/icons/`, next to [filename]`icon.png`.
 
 === Renaming Icons
 

@@ -1,7 +1,7 @@
 ---
 title: Conversation History & Session Persistence
-description: Persist and restore conversation history, and reconnect the AIOrchestrator after session deserialization.
-meta-description: Learn how to persist, restore, and manage conversation history in the Vaadin AIOrchestrator, including session persistence and reconnection.
+description: Persist and restore conversation history, and reconnect the AiOrchestrator after session deserialization.
+meta-description: Learn how to persist, restore, and manage conversation history in the Vaadin AiOrchestrator, including session persistence and reconnection.
 order: 50
 ---
 
@@ -15,26 +15,31 @@ The orchestrator tracks conversation history internally. Use [methodname]`getHis
 
 == Persisting History
 
-Use [classname]`ResponseCompleteListener` to persist conversation state after each successful exchange:
+Store the orchestrator in a field of the view. Use a [classname]`ResponseListener` to capture the history after each successful exchange and queue the snapshot for a background writer.
 
 [source,java]
 ----
-var orchestrator = AIOrchestrator
+this.orchestrator = AiOrchestrator
         .builder(provider, systemPrompt)
         .withMessageList(messageList)
         .withInput(messageInput)
-        .withResponseCompleteListener(event -> {
-            var history = orchestrator.getHistory();
-            saveToDatabase(sessionId, history);
+        .withResponseListener(event -> {
+            if (event.getError().isPresent()) {
+                return;
+            }
+            var history = this.orchestrator.getHistory();
+            historyWriter().execute(() -> saveToDatabase(sessionId, history));
         })
         .build();
 ----
 
-The listener is not called when the response fails, times out, is empty, or when history is restored.
+In this example, [methodname]`historyWriter()` returns a background executor that the application manages. Make sure that it runs the writes of a conversation in the order they were submitted, as a single-threaded executor does. Otherwise, an older snapshot can overwrite a newer one. Implement [methodname]`saveToDatabase()` to store the snapshot.
 
-.UI Updates from ResponseCompleteListener
+The listener fires once per turn for both successful and failed exchanges -- check [methodname]`event.getError()` to tell them apart. It is not called when history is restored via [methodname]`withHistory()`, and empty responses (turns where the model emitted only tool calls or no visible content) are not appended to history. The event also carries the [since:com.vaadin:vaadin@V25.3]#finish reason and token usage# of the turn -- see <<listeners#response-metadata,Response Metadata>>.
+
+.UI Updates from ResponseListener
 [IMPORTANT]
-The listener runs on a background thread. It is safe to perform blocking I/O (such as database writes) directly. However, to update Vaadin UI components from this callback, wrap the update in `ui.access()`.
+While the UI is attached, the <<listeners#response-listener,response listener>> holds the session lock, so it can update UI components directly. Capture the snapshot in the listener and write it to storage on a background thread. If the UI detaches before the callback runs, the listener can still save the history.
 
 
 == Restoring History
@@ -51,15 +56,17 @@ include::{root}/frontend/demo/flow/aicomponents/ai-orchestrator-history.ts[preim
 ifdef::flow[]
 [source,java]
 ----
-include::{root}/src/main/java/com/vaadin/demo/flow/aicomponents/AIOrchestratorHistory.java[render,tags=snippet,indent=0,group=Flow]
+include::{root}/src/main/java/com/vaadin/demo/flow/aicomponents/AiOrchestratorHistory.java[render,tags=snippet,indent=0,group=Flow]
 ----
 endif::[]
 --
 
-This replays messages into the LLM provider's memory, populates the Message List UI, and rebuilds internal mappings for attachment click handling.
+The orchestrator restores its history, populates the Message List, and rebuilds the mappings for attachment clicks. A built-in LLM provider also replays the messages into its own memory.
+
+If the application owns the chat memory, load the saved conversation into that memory as well. This applies to a [classname]`SpringAiLlmProvider` whose [classname]`ChatClient` uses a chat memory advisor or can't be inspected. It also applies to a [classname]`LangChain4jLlmProvider` whose <<llm-providers#langchain4j-customizer,customizer>> sets [methodname]`chatMemory()` or [methodname]`chatMemoryProvider()`.
 
 [NOTE]
-[methodname]`getHistory()` returns a point-in-time snapshot. If called while a streaming response is in progress, the snapshot may include the user message without its corresponding assistant response. Use [classname]`ResponseCompleteListener` to capture history at the right time.
+[methodname]`getHistory()` returns a point-in-time snapshot. If called while a streaming response is in progress, the snapshot may include the user message without its corresponding assistant response. Use [classname]`ResponseListener` to capture history at the right time.
 
 
 == Data Model
@@ -71,34 +78,35 @@ Conversation history is represented as a list of [classname]`ChatMessage` record
 - [methodname]`messageId()` -- UUID assigned to user messages; `null` for assistant messages. Used as the correlation key for attachments.
 - [methodname]`time()` -- timestamp; may be `null`
 
-File attachments are represented as [classname]`AIAttachment` records with [methodname]`name()`, [methodname]`mimeType()`, and [methodname]`data()` (raw bytes). Attachments are not stored in [classname]`ChatMessage` -- they are correlated separately via the message ID.
+File attachments are represented as [classname]`AiAttachment` records with [methodname]`name()`, [methodname]`mimeType()`, and [methodname]`data()` (raw bytes). Attachments are not stored in [classname]`ChatMessage` -- they are correlated separately via the message ID.
 
 
 == Session Persistence
 
-[classname]`AIOrchestrator` is serializable. Conversation history, UI component bindings, listener registrations, and display names are preserved across serialization. However, the LLM provider and tool objects are transient -- they are not serialized and must be restored after deserialization.
+[classname]`AiOrchestrator` is serializable. Conversation history, UI component bindings, listener registrations, and display names are preserved across serialization. However, the LLM provider and the controller are transient -- they are not serialized and must be restored after deserialization.
 
-=== Reconnecting After Deserialization
+=== Reconnecting after Deserialization
 
-After the session is restored, call [methodname]`reconnect(LLMProvider)` to supply a new provider and optionally restore tools and file attachments. The [methodname]`apply()` call replays the existing conversation history onto the new provider so that it has full context for subsequent prompts. The UI is not modified -- the message list, input, and file receiver components retain their state automatically.
+After the session is restored, call [methodname]`reconnect()` to supply a new provider and optionally restore the controller and file attachments. Call [methodname]`apply()` to replay the saved conversation into provider-owned memory. If the application owns the memory, load the conversation into it before the next prompt. The message list, input, and file receiver retain their state across session restoration.
 
 [source,java]
 ----
-// After session restore, reconnect the orchestrator
-LLMProvider provider = getNewLLMProvider();
-Map<String, List<AIAttachment>> savedAttachments =
-        getSavedAttachments();
-
 orchestrator.reconnect(provider)
-        .withTools(new WeatherTools())      // optional
+        .withController(controller)         // optional
         .withAttachments(savedAttachments)  // optional
         .apply();
 ----
 
+Provider settings such as the streaming mode and <<llm-providers#background-execution,background execution>> live on the provider and are not serialized; apply them to the new provider instance before passing it to [methodname]`reconnect()`. <<tool-calling#,Tool objects>> registered with the AI framework aren't part of the orchestrator either, so register them again when you create the new provider.
+
+.Controller Reattachment
+[NOTE]
+[classname]`AiController` instances, including [classname]`GridAiController`, [classname]`ChartAiController`, and [classname]`FormAiController`, are not serialized with the orchestrator. Create a new controller after session restore and pass it to [methodname]`withController()` on the reconnector. The grid and chart controllers each have their own state capture and restoration API. The form controller has no separate state object, because the form fields themselves are persisted with the [classname]`VaadinSession`. See <<ai-powered-grid#,AI-Powered Grid>>, <<ai-powered-chart#,AI-Powered Chart>>, and <<ai-powered-form#,AI Form Filler>> for the specifics.
+
 If [methodname]`prompt()` is called before reconnecting, it throws an [classname]`IllegalStateException`.
 
-.LLMProvider Implementations
+.LlmProvider Implementations
 [NOTE]
-[classname]`LLMProvider` implementations are not serializable. Always create a new provider instance after session restore and pass it to [methodname]`reconnect()`.
+[classname]`LlmProvider` implementations are not serializable. Always create a new provider instance after session restore and pass it to [methodname]`reconnect()`.
 
 endif::flow[]

@@ -50,11 +50,12 @@ If you enable the <<{articles}/flow/configuration/properties/#properties,`eagerS
 
 == Custom Exception Handlers
 
-You can override the default exception handlers by extending them. The example here shows a custom "route not found" handler that uses a custom application layout:
+You can replace a default exception handler with any [interfacename]`HasErrorParameter` implementation that handles the same exception type. Your handler can extend the default one, or implement the interface directly. The example here extends [classname]`RouteNotFoundError` to show a custom "route not found" handler that uses a custom application layout:
 
 [source,java]
 ----
 @ParentLayout(MainLayout.class)
+@AnonymousAllowed // <1>
 public class CustomNotFoundTarget
         extends RouteNotFoundError {
 
@@ -67,8 +68,13 @@ public class CustomNotFoundTarget
     }
 }
 ----
+<1> Lets navigation access control render the error view for unauthenticated users. Use `@PermitAll` instead if only authenticated users should see it.
 
-Only extending instances are allowed. Exception targets may define [classname]`ParentLayouts`. [classname]`BeforeNavigationEvent` and [classname]`AfterNavigationEvent` are still sent, as with normal navigation. One exception may only have one exception handler.
+In an application secured with Spring Security, the annotation alone isn't enough to show a custom not-found view. See <<{articles}/flow/security/spring/error-views#custom-not-found-view,Custom Not-Found View>> for the required security configuration.
+
+Exception targets may define a parent layout with [annotationname]`@ParentLayout`. [classname]`BeforeEnterEvent` and [classname]`AfterNavigationEvent` are still sent, as with normal navigation.
+
+Each exception type can have only one handler. A handler of your own always replaces a default one, even if it doesn't extend it. If two of your own handlers handle the same exception type, one of them has to extend the other, and the subclass is used. Otherwise, the application fails at startup with an [classname]`InvalidRouteConfigurationException`.
 
 The following example assumes an application `Dashboard` that collects and shows widgets to users. Only authenticated users are allowed to see protected widgets. If the collection instantiates a [classname]`ProtectedWidget` in error, the widget itself checks authentication on creation and throws an [classname]`CustomAccessDeniedException.`
 
@@ -171,7 +177,7 @@ public class AuthenticationHandler
 ----
 
 If the rerouting method catches an exception, you can use the [methodname]`rerouteToError(Exception, String)` method to set a custom message.
-Re-routing to a custom access denial view is also possible with annotation [annotationname]`@AccessDeniedErrorRouter`. See <<{articles}/flow/advanced/custom-error-handler#, Customizing Error Messages for Unauthorized Views>> for more on this.
+Re-routing to a custom access denial view is also possible with annotation [annotationname]`@AccessDeniedErrorRouter`. See <<{articles}/flow/security/access-control/error-views#custom-error-messages-for-unauthorized-views, Custom Access-Denied View>> for more on this.
 
 This next example shows a blog sample error view with a custom message:
 

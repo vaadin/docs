@@ -27,7 +27,7 @@ import com.vaadin.flow.server.streams.UploadHandler;
 import com.vaadin.flow.router.Route;
 
 @Route("upload-example")
-public class UploadExampleView extends VerticalLayout {
+class UploadExampleView extends VerticalLayout {
 
     public UploadExampleView() {
         Upload upload = new Upload(UploadHandler.inMemory( // <1>
@@ -122,12 +122,28 @@ This keeps memory usage low regardless of file size, making it the better choice
 [NOTE]
 Temporary files are not automatically deleted. You are responsible for cleaning them up after processing. See <<cleaning-up-temporary-files>>.
 
-For full control over where the upload writes files, use `UploadHandler.toFile()` with a custom `FileFactory` that returns the target `File` for each upload.
+
+=== To a File of Your Choice
+
+`UploadHandler.toFile()` works like `toTempFile()`, but asks a `FileFactory` for the file to write each upload to:
+
+[source,java]
+----
+Upload upload = new Upload(UploadHandler.toFile(
+        (metadata, file) -> processFile(file),
+        metadata -> uploadDirectory // <1>
+                .resolve(UUID.randomUUID().toString()) // <2>
+                .toFile()));
+----
+<1> A `Path` pointing to the directory where you want to store uploads.
+<2> Generates the file name instead of using `metadata.fileName()`. The file name comes from the client, so it can contain path separators that would place the file outside the upload directory.
+
+Use this when you need control over where the upload writes files, such as organizing uploads into a predictable directory structure. As with temporary files, you are responsible for deleting the files when you no longer need them.
 
 
 == Passing the File to a Service
 
-In a typical application, the upload handler delegates to a Spring service for processing — storing the file in a database, writing it to cloud storage, or parsing its contents. The service accepts the file name, content type, and either the raw bytes or a `File` reference:
+In a typical application, the upload handler delegates to a Spring service for processing — storing the file in a database, writing it to cloud storage, or parsing its contents. The service accepts the file name, content type, and either the raw bytes or a `File` reference, so that its API doesn't depend on Vaadin:
 
 [source,java]
 ----
@@ -176,6 +192,40 @@ The built-in upload handlers (`inMemory()`, `toTempFile()`, `toFile()`) call the
 Because the callback runs on the UI thread, avoid long-running processing inside it — this blocks the UI until the operation completes. For heavy tasks like virus scanning, image conversion, or large file imports, delegate the work to a background job and notify the user when it finishes. See <</building-apps/business-logic/background-jobs#,Background Jobs>> for patterns.
 
 
+== Showing Uploaded CSV Data in a Grid
+
+Because the success callback can update the UI, you can also show the contents of an uploaded file right away, for example, to let the user review imported data before saving it. The following example reads a CSV file with a header row into a <</components/grid#,Grid>>. Each row is a `String[]`, and the grid gets one column for each header value:
+
+[source,java]
+----
+Grid<String[]> grid = new Grid<>();
+
+Upload upload = new Upload(UploadHandler.inMemory(
+        (metadata, data) -> {
+            List<String[]> rows = new String(data, StandardCharsets.UTF_8)
+                    .lines()
+                    .filter(line -> !line.isBlank())
+                    .map(line -> line.split(",", -1))
+                    .toList();
+            if (rows.isEmpty()) {
+                return;
+            }
+
+            grid.removeAllColumns();
+            String[] headers = rows.getFirst();
+            for (int i = 0; i < headers.length; i++) {
+                int index = i;
+                grid.addColumn(row -> index < row.length ? row[index] : "")
+                        .setHeader(headers[i]);
+            }
+            grid.setItems(rows.subList(1, rows.size()));
+        }));
+upload.setAcceptedFileTypes("text/csv", ".csv");
+----
+
+Splitting lines by commas doesn't handle quoted values that contain commas or line breaks. For real-world CSV files, parse the data with a CSV library.
+
+
 [[cleaning-up-temporary-files]]
 == Cleaning Up Temporary Files
 
@@ -201,20 +251,28 @@ UploadHandler.toTempFile((metadata, file) -> {
 
 [source,java]
 ----
+private UploadMetadata pendingMetadata;
 private File pendingFile;
 
 public MyView(DocumentService documentService) {
     // In the upload handler:
     Upload upload = new Upload(UploadHandler.toTempFile(
             (metadata, file) -> {
+                deletePendingFile(); // Replaces an earlier upload
+                pendingMetadata = metadata;
                 pendingFile = file;
                 preview.setSrc(file);
             }));
 
     // In the save button handler:
     save.addClickListener(event -> {
-        documentService.store(pendingFile);
-        deletePendingFile();
+        if (pendingFile != null) {
+            documentService.store(
+                    pendingMetadata.fileName(),
+                    pendingMetadata.contentType(),
+                    pendingFile);
+            deletePendingFile();
+        }
     });
 
     // Clean up if the user navigates away without saving:
@@ -225,6 +283,7 @@ private void deletePendingFile() {
     if (pendingFile != null) {
         pendingFile.delete();
         pendingFile = null;
+        pendingMetadata = null;
     }
 }
 ----
@@ -256,6 +315,25 @@ upload.addFileRejectedListener(event -> {
 
 This catches files that are too large or have a disallowed type.
 
+[role="since:com.vaadin:vaadin@V25.3"]
+=== Invalid File Contents
+
+Client-side checks rely on the file name and the type reported by the browser, which the user can fake. To verify the actual contents, add a validator to the upload handler and call `reject()` when the file is invalid. A header validator inspects the first bytes of the file and stops the upload before the rest is received:
+
+[source,java]
+----
+Upload upload = new Upload(UploadHandler.toTempFile(
+        (metadata, file) -> documentService.store(
+                metadata.fileName(), metadata.contentType(), file))
+        .validateHeader(4, (event, header) -> {
+            if (!isPdfSignature(header)) { // Checks for "%PDF"
+                event.reject("The file is not a valid PDF document");
+            }
+        }));
+----
+
+A rejected file never reaches the success callback. See <</components/upload/file-handling#validating-uploads,Validating Uploads>> for all validation phases.
+
 === Service Failure
 
 Wrap the service call in a try-catch inside the handler and show an error notification on failure:
@@ -268,13 +346,16 @@ UploadHandler.inMemory((metadata, data) -> {
                 metadata.contentType(), data);
         Notification.show("File uploaded");
     } catch (Exception e) {
+        log.error("Error storing uploaded file", e);
         Notification notification = Notification.show(
-                "Upload failed: " + e.getMessage());
+                "Upload failed");
         notification.addThemeVariants(
                 NotificationVariant.ERROR);
     }
 });
 ----
+
+Don't show the exception message to the user. It's rarely meaningful to them, and it can reveal internal details such as file paths or SQL statements. Log the exception instead.
 
 === Spring Boot Multipart Limits
 

@@ -31,15 +31,15 @@ ListSignal<String> items = new ListSignal<>();
 
 == Creating Local Signals
 
-Local signals can be created with or without an initial value:
+Local signals are created with an initial value, which can be `null`:
 
 [source,java]
 ----
 // With initial value
 ValueSignal<String> nameSignal = new ValueSignal<>("John");
 
-// Without initial value (null)
-ValueSignal<User> userSignal = new ValueSignal<>();
+// Without an initial value
+ValueSignal<User> userSignal = new ValueSignal<>(null);
 ----
 
 
@@ -74,7 +74,7 @@ entry.set("hello"); // No update triggered
 
 Signals provide two methods for reading values:
 
-* `get()` - reads the value and registers a reactive dependency. This must only be called inside a reactive context such as an effect, a computed signal, or a transaction. Calling `get()` outside a reactive context throws [classname]`IllegalStateException`.
+* `get()` - reads the value and registers a reactive dependency. Call it only inside a reactive context, such as an effect or a computed signal. Outside one, it throws [classname]`IllegalStateException`. See <<effects-computed#reactive-contexts,Reading Signals Inside and Outside Reactive Contexts>>.
 * `peek()` - reads the current value without registering a dependency. Use this for one-time reads in click listeners, initialization code, or any code outside a reactive context.
 
 Use `set()` to write a new value:
@@ -151,6 +151,29 @@ ValueSignal<String> middleItem = items.insertAt(1, "Middle");
 Each insert method returns a [classname]`ValueSignal<T>` representing the entry. You can use this signal to update or remove the entry later.
 
 
+[role="since:com.vaadin:vaadin@V25.2"]
+=== Adding Multiple Items
+
+Use [methodname]`insertAllFirst()`, [methodname]`insertAllLast()`, or [methodname]`insertAllAt()` to insert several items in one operation. All entries are added with a single change notification, which is more efficient than inserting items one by one:
+
+[source,java]
+----
+ListSignal<String> items = new ListSignal<>();
+items.insertLast("Existing");
+
+// Insert at the end, preserving the collection order
+List<ValueSignal<String>> added = items.insertAllLast(List.of("A", "B"));
+
+// Insert at the beginning
+items.insertAllFirst(List.of("First", "Second"));
+
+// Insert at a specific index (0-indexed)
+items.insertAllAt(1, List.of("X", "Y"));
+----
+
+Each method returns an unmodifiable list of [classname]`ValueSignal` instances for the inserted entries, in the same order as the provided collection.
+
+
 === Removing Items
 
 Use [methodname]`remove()` to remove a specific entry, or [methodname]`clear()` to remove all entries:
@@ -189,7 +212,7 @@ This is more efficient than removing and re-inserting, and preserves the entry's
 
 === Reading List Contents
 
-Use [methodname]`get()` to get a snapshot of the list:
+Use [methodname]`peek()` to get a snapshot of the list outside a reactive context, or [methodname]`get()` inside one:
 
 [source,java]
 ----
@@ -323,7 +346,7 @@ public class UserService {
 
 == Working with Mutable Values
 
-For mutable values, use the `modify(Consumer)` method to perform updates. This method ensures the signal properly tracks changes:
+For mutable values, use the `modify()` method to perform updates. This method ensures the signal properly tracks changes:
 
 [source,java]
 ----
@@ -331,7 +354,7 @@ public class User {
     private String name;
     private int age;
 
-    // getters and setters...
+    // constructor, getters and setters...
 }
 
 ValueSignal<User> userSignal = new ValueSignal<>(new User("Jane", 25));

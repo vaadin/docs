@@ -24,6 +24,7 @@ Some of the more complex topics are described on separate pages:
 * <<drag-drop#, Drag & Drop>>
 * <<data-binding#, Data Binding [badge-flow]#Flow#>>
 * <<inline-editing#, Inline Editing [badge-flow]#Flow#>>
+* <<{articles}/flow/ai-support/ai-powered-grid#, AI-Powered Grid [badge-flow]#Flow#>> -- let users populate the grid from your database via natural language.
 
 // Allow "will" in example
 pass:[<!-- vale Vaadin.Will = NO -->]
@@ -205,6 +206,19 @@ include::{root}/frontend/themes/docs/person-item.css[]
 ----
 
 --
+
+ifdef::flow[]
+In Flow, columns created from a value provider -- for example, `grid.addColumn(Person::getAge)` -- are sorted by the provided value when using in-memory data. Columns created with a renderer, such as [classname]`LitRenderer`, [classname]`ComponentRenderer`, or [classname]`NumberRenderer`, don't have a value to sort by. They don't sort items unless you define a comparator with [methodname]`setComparator()`. Similarly, a column that renders numbers as formatted strings sorts them alphabetically unless you define a comparator:
+
+[source,java]
+----
+grid.addColumn(item -> "Value: " + item.getValue())
+        .setComparator(Item::getValue)
+        .setHeader("Value");
+----
+
+Comparators apply only to in-memory data. With a lazy data provider, set a sort property on the column with [methodname]`setSortProperty()` instead, and apply it in the fetch callback, where it arrives in [methodname]`query.getSortOrders()`. See <<{articles}/flow/binding-data/data-provider#data-binding.data-provider.lazy-sorting,Lazy Data Binding>> for how to sort in the backend.
+endif::[]
 
 Sorting helps users find and examine data. Therefore, it's recommended to enable sorting for all applicable columns. An exception, though, would be when the order is an essential part of the data itself, such as with prioritized lists.
 
@@ -572,6 +586,40 @@ include::{root}/frontend/demo/component/grid/react/grid-context-menu.tsx[render,
 endif::[]
 --
 
+[role="since:com.vaadin:vaadin@V25.4"]
+=== Items for the Clicked Column
+
+The menu items can also depend on the column that was right-clicked. In the example here, right-clicking an email address adds a [guilabel]*Send email* item to the menu, and right-clicking a phone number adds a [guilabel]*Call* item.
+
+In Flow, set the menu items with [methodname]`setDynamicContentProvider()`. It runs before the menu opens, and receives the clicked item and column. The column is `null` when the click isn't on one of the application's columns, for example on the selection column. The item is `null` when the click isn't on a row, for example on the header. Return `false` to keep the menu closed.
+
+In Lit and React, [methodname]`getEventContext()` returns the clicked column together with the item.
+
+[.example,themes="lumo,aura"]
+--
+
+ifdef::lit[]
+[source,typescript]
+----
+include::{root}/frontend/demo/component/grid/grid-context-menu-column.ts[render,tags=snippet,indent=0,group=Lit]
+----
+endif::[]
+
+ifdef::flow[]
+[source,java]
+----
+include::{root}/src/main/java/com/vaadin/demo/component/grid/GridContextMenuColumn.java[render,tags=snippet,indent=0,group=Flow]
+----
+endif::[]
+
+ifdef::react[]
+[source,tsx]
+----
+include::{root}/frontend/demo/component/grid/react/grid-context-menu-column.tsx[render,tags=snippet,indent=0,group=React]
+----
+endif::[]
+--
+
 
 == Tooltips
 
@@ -606,6 +654,43 @@ include::{root}/frontend/demo/component/grid/react/grid-tooltip-generator.tsx[re
 ----
 endif::[]
 --
+
+[role="since:com.vaadin:vaadin@V25.0"]
+=== Markdown
+
+Cell tooltips can be configured to render their text content as Markdown. This allows using simple formatting such as bold or italic text in the string returned by the tooltip generator. By default, this feature is inactive and the tooltip content is rendered as plain text.
+
+[.example]
+--
+ifdef::flow[]
+[source,java]
+----
+<source-info group="Flow"></source-info>
+grid.setTooltipMarkdownEnabled(true);
+----
+endif::[]
+
+ifdef::lit[]
+[source,html]
+----
+<source-info group="Lit"></source-info>
+<vaadin-tooltip markdown slot="tooltip" .generator="${this.tooltipGenerator}"></vaadin-tooltip>
+----
+endif::[]
+
+ifdef::react[]
+[source,tsx]
+----
+<source-info group="React"></source-info>
+<Tooltip markdown slot="tooltip" generator={tooltipGenerator} />
+----
+endif::[]
+--
+
+[NOTE]
+====
+Using Markdown is discouraged if accessibility of the tooltip content is essential, as semantics of the rendered HTML content (headers, lists, ...) won't be conveyed to assistive technologies.
+====
 
 See the <<../tooltip#,Tooltips>> documentation page for details on tooltip configuration.
 
@@ -745,6 +830,78 @@ gridRef.current!.scrollToColumn(columnRef.current!);
 </Grid>
 ----
 --
+
+[role="since:com.vaadin:vaadin@V25.3"]
+== Internationalization (i18n)
+
+Grid provides an i18n API for customizing and translating the accessible names -- the labels announced by screen readers -- for its interactive controls: the Select All checkbox in a selection column header, the per-row selection checkboxes, and the column sorters. It also sets the label announced for the selection column header when the Select All checkbox is hidden.
+
+[cols="1,2,3"]
+|===
+|Key |Default |Description
+
+|`selectAll`
+|`Select All`
+|Accessible name for the Select All checkbox in the selection column header.
+
+|`selectAllUnavailable`
+|`Select All unavailable`
+|Accessible name for the selection column header cell when the Select All checkbox is hidden -- for example, when a data provider is used or conditional selection is enabled.
+
+|`selectRow`
+|`Select Row {rowHeader}`
+|Accessible name template for each row's selection checkbox. The `{rowHeader}` placeholder is replaced with the row's row-header cell text, or the 1-based row index when there's no row-header column.
+
+|`sorter`
+|`Sort by {column}`
+|Accessible name template for column sorters. The `{column}` placeholder is replaced with the column's header text.
+|===
+
+[.example]
+--
+ifdef::lit[]
+[source,typescript]
+----
+<source-info group="Lit"></source-info>
+grid.i18n = {
+  selectAll: 'Select all rows',
+  selectAllUnavailable: 'Select all unavailable',
+  selectRow: 'Select row {rowHeader}',
+  sorter: 'Sort by {column}',
+};
+----
+endif::[]
+
+ifdef::flow[]
+[source,java]
+----
+<source-info group="Flow"></source-info>
+grid.setI18n(new GridI18n()
+        .setSelectAll("Select all rows")
+        .setSelectAllUnavailable("Select all unavailable")
+        .setSelectRow("Select row {rowHeader}")
+        .setSorter("Sort by {column}"));
+----
+endif::[]
+
+ifdef::react[]
+[source,tsx]
+----
+<source-info group="React"></source-info>
+<Grid
+  i18n={{
+    selectAll: 'Select all rows',
+    selectAllUnavailable: 'Select all unavailable',
+    selectRow: 'Select row {rowHeader}',
+    sorter: 'Sort by {column}',
+  }}
+>
+  {/* ... */}
+</Grid>
+----
+endif::[]
+--
+
 
 == Related Components
 
