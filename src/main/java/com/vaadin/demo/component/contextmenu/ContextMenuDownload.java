@@ -22,10 +22,11 @@ public class ContextMenuDownload extends Div {
 
         ContextMenu menu = new ContextMenu(paragraph);
         // tag::snippet[]
+        // The handler runs without the session lock, so read the text here
+        String text = paragraph.getText();
         MenuItem export = menu.addItem("Export as Text");
         export.setDownloadHandler(DownloadHandler.fromInputStream(event -> {
-            byte[] content = paragraph.getText()
-                    .getBytes(StandardCharsets.UTF_8);
+            byte[] content = text.getBytes(StandardCharsets.UTF_8);
             return new DownloadResponse(new ByteArrayInputStream(content),
                     "paragraph.txt", "text/plain", content.length);
         }));
