@@ -1,3 +1,6 @@
+// Security alerts banner at the top of every page
+import "./security-alerts";
+
 class Header extends HTMLElement {
   __initialized = false;
 
