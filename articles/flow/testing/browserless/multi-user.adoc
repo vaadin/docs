@@ -230,7 +230,7 @@ Every window exposes the testing DSL, scoped to that window -- no explicit activ
 - [methodname]`window.find(Class)` and [methodname]`window.findInView(Class)` -- locate components in this window. Returns a [classname]`ComponentQuery`; see <<component-query#, Querying Components>>.
 - [methodname]`window.test(component)` -- wrap a component in a tester that simulates user actions like [methodname]`click()` and [methodname]`setValue()`. Returns a typed tester matched to the component's type; see <<component-testers#, Component Testers>>. To request a specific tester type explicitly -- for example, a custom tester -- use [methodname]`window.test(MyTester.class, component)`.
 - [methodname]`window.fireShortcut(Key, KeyModifier...)` -- simulate a keyboard shortcut in the window.
-- [methodname]`window.runPendingSignalsTasks()` -- process pending signal effects before asserting; see <<#signals, Signals>> below.
+- [methodname]`window.runPendingSignalsTasks()` -- wait for pending signal effects and process them before asserting; see <<#signals, Signals>> below.
 - [methodname]`window.getCurrentView()` and [methodname]`window.roundTrip()` -- get the view the window shows, and simulate a server round trip.
 
 
@@ -297,12 +297,34 @@ Like any application context, these factories don't read [annotationname]`@Brows
 [#signals]
 == Signals
 
-The application context registers the test [classname]`SignalEnvironment`, so signal effects run deterministically instead of on a background thread pool. For signal testing in single-user tests -- and a fuller treatment of synchronous propagation -- see <<testing-signals#, Signal Test Environment>>. When one window mutates a signal that other windows observe -- the typical pattern for collaborative features built on shared signals -- call [methodname]`runPendingSignalsTasks()` to process the pending effects before asserting on the observing window.
+The application context registers the test [classname]`SignalEnvironment`, so signal effects run deterministically instead of on a background thread pool. For signal testing in single-user tests -- and a fuller treatment of synchronous propagation -- see <<testing-signals#, Signal Test Environment>>. When one window mutates a signal that other windows observe -- the typical pattern for collaborative features built on shared signals -- the next round trip in any window, such as a component query or a [methodname]`roundTrip()` call, runs the pending effects. Call [methodname]`runPendingSignalsTasks()` instead to wait for effects of background work that's still running.
 
 
 See <<testing-signals#background-threads,Signal Task Processing>> for waiting, return values, and session-lock handling.
 
-The same call also confirms shared-signal writes made through the window: the [classname]`SignalOperation` returned by a write completes only after the queue has been drained. Write the signal while the window's thread-locals are active -- either from within a DSL call or after [methodname]`window.activate()` -- so that the confirmation is dispatched through the window's UI. See <<testing-signals#shared-signal-writes, Confirming a Write>> for details.
+Running the pending effects also confirms shared-signal writes made through the window: the [classname]`SignalOperation` returned by a write completes only after the queue has been drained. Write the signal while the window's thread-locals are active -- either from within a DSL call or after [methodname]`window.activate()` -- so that the confirmation is dispatched through the window's UI. See <<testing-signals#shared-signal-writes, Confirming a Write>> for details.
+
+
+[#session-locks]
+[role="since:com.vaadin:vaadin@V25.4"]
+== Session Locks
+
+The test thread holds the [classname]`VaadinSession` lock only of the user whose window is active, as a request thread holds only the lock of its own session.
+Activating a window of another user, which every DSL call on that window does, releases the outgoing user's lock and takes the incoming user's lock.
+Releasing the lock runs the [methodname]`UI.access()` tasks queued for the outgoing session, and an exception from one of them fails the test.
+Switching between windows of the same user keeps the lock.
+[methodname]`VaadinSession.hasLock()` returns `true` only for the active user's session.
+
+This has the following effects in a test with several users:
+
+- Application code that runs in one user's window and changes another user's UI without [methodname]`UI.access()` fails with an [classname]`IllegalStateException`, as it does in a running application.
+- A [methodname]`UI.access()` task for the UI of a user whose windows aren't active runs at once on the calling thread, with that user's session and UI current. This applies to the test thread and to background threads. As in a running application, an exception from such a task goes to the session's [classname]`ErrorHandler`, which only logs it by default, so it doesn't fail the test.
+- A [methodname]`UI.access()` task for the active user's UI waits in the queue, as described in <<test-environment#access-tasks,Tasks Submitted with UI.access()>>.
+- To change another user's component directly from the test, activate one of that user's windows first with [methodname]`activate()`, or use that window's DSL methods, which activate it.
+
+Tests with a single user aren't affected.
+The deprecated [methodname]`withSessionLockIsolation(false)` builder method makes the test thread hold the lock of every user's session for the session's whole lifetime.
+It's meant only as a temporary way to keep existing tests running until the test or the application code is fixed.
 
 
 == Authenticated Users with Spring Security
