@@ -199,37 +199,44 @@ public void handleDownloadRequest(DownloadEvent downloadEvent) {
 [role="since:com.vaadin:vaadin@V25.4"]
 == Starting a Download From a Component Click
 
-The examples above bind a `DownloadHandler` to an `Anchor`, which renders a regular link and lets the browser handle the download natively. [methodname]`Download.onClick` starts a download from a click on a [classname]`Button` or any other component -- so the component keeps its own look, keyboard handling, and click listeners instead of being wrapped in a link:
+The examples above bind a `DownloadHandler` to an `Anchor`, which renders a regular link and lets the browser handle the download natively. A [classname]`Button` starts a download from a click with a handler of its own, so the button keeps its look, keyboard handling, and click listeners instead of being wrapped in a link:
 
 [source,java]
 ----
 Button export = new Button("Export");
-Download.onClick(export, DownloadHandler.fromInputStream(event -> {
+export.setDownloadHandler(DownloadHandler.fromInputStream(event -> {
     byte[] report = reportService.createReport();
     return new DownloadResponse(new ByteArrayInputStream(report),
             "report.pdf", "application/pdf", report.length);
 }));
 ----
 
+For any other component, such as a [classname]`Card`, use [methodname]`Download.onClick`:
+
+[source,java]
+----
+Download.onClick(reportCard, DownloadHandler.fromInputStream(event -> ...));
+----
+
 The download starts in the browser's own click handler, inside the user gesture, without waiting for a server round trip. The handler itself still runs on the server, but only once the browser requests the file -- so the file name and response headers can be decided at that point, as with any `DownloadHandler`.
 
-This saves the content as a file: a handler that only gives a file name, with [methodname]`DownloadEvent.fileName(String)`, is served as an attachment, but a handler that calls [methodname]`DownloadEvent.inline()` itself keeps that choice. To show the content in a new browser tab instead, pass [classname]`DownloadTarget.NEW_TAB` as a third argument, as described in <<#new-tab,Opening Content in a New Tab>>.
+This saves the content as a file: a handler that only gives a file name, with [methodname]`DownloadEvent.fileName(String)`, is served as an attachment, but a handler that calls [methodname]`DownloadEvent.inline()` itself keeps that choice. To show the content in a new browser tab instead, pass [classname]`DownloadTarget.NEW_TAB`, as described in <<#new-tab,Opening Content in a New Tab>>.
 
 [methodname]`Download.onClick` also accepts a URL the browser can already address, optionally with a suggested file name:
 
 [source,java]
 ----
-Download.onClick(export, "/files/report.pdf");
-Download.onClick(export, "/files/report.pdf", "report.pdf");
+Download.onClick(reportCard, "/files/report.pdf");
+Download.onClick(reportCard, "/files/report.pdf", "report.pdf");
 ----
 
 Browsers use the suggested file name only for same-origin URLs; for other URLs the server has to send the name in a `Content-Disposition` header instead.
 
-The handler is served only while the component is attached, visible, and enabled. If a button disables itself on click, the browser may still request the file after the component is disabled; call [methodname]`allowDisabled()` on the handler to serve it in that case. It returns a handler with the `ALWAYS` <<#low-level,disabled update mode>>:
+The handler is served only while the component is attached, visible, and enabled. A [classname]`Button` that disables itself on click still serves the file of its own download handler for that click. If a component is disabled in another way, the browser may still request the file after that; call [methodname]`allowDisabled()` on the handler to serve it in that case. It returns a handler with the `ALWAYS` <<#low-level,disabled update mode>>:
 
 [source,java]
 ----
-Download.onClick(export,
+Download.onClick(reportCard,
         DownloadHandler.fromInputStream(event -> ...).allowDisabled());
 ----
 
@@ -252,29 +259,31 @@ Some UI components have the same behavior built in, as a property of their own:
 [role="since:com.vaadin:vaadin@V25.4"]
 == Opening Content in a New Tab
 
-Pass [classname]`DownloadTarget.NEW_TAB` as a third argument to [methodname]`Download.onClick` to show the content of a `DownloadHandler`, or a URL, in a new browser tab when a button or any other clickable component is clicked, instead of downloading it:
+To show the content of a `DownloadHandler` in a new browser tab when a button is clicked, instead of downloading it, pass [classname]`DownloadTarget.NEW_TAB` to the [classname]`Button` constructor together with the text and the handler, or call [methodname]`setDownloadTarget()` on the button:
 
 [source,java]
 ----
-Button view = new Button("View invoice");
-Download.onClick(view, DownloadHandler.fromInputStream(event -> {
-    byte[] pdf = invoiceService.createPdf();
-    return new DownloadResponse(new ByteArrayInputStream(pdf), "invoice.pdf",
-            "application/pdf", pdf.length);
-}), DownloadTarget.NEW_TAB);
+Button view = new Button("View invoice",
+        DownloadHandler.fromInputStream(event -> {
+            byte[] pdf = invoiceService.createPdf();
+            return new DownloadResponse(new ByteArrayInputStream(pdf),
+                    "invoice.pdf", "application/pdf", pdf.length);
+        }), DownloadTarget.NEW_TAB);
 ----
 
-As with <<#onclick,`Download.onClick` without a target>>, the new tab opens in the browser's own click handler, without waiting for a server round trip, so popup blockers let it through. Opening a tab from a server-side click listener, for example with `Page.open`, happens only after the round trip and may be blocked. The new tab opens without access to the opening page (`noopener`) and without a `Referer` header (`noreferrer`).
-
-The handler runs only when the new tab requests the content, once per click, and the browser shows it when it can, for example a PDF, an image, or plain text. A handler that only gives a file name, with [methodname]`DownloadEvent.fileName(String)`, is served inline for this use; a handler that calls [methodname]`DownloadEvent.attachment(String)` itself keeps that choice instead. The handler itself is not changed, so the same instance can also be used where the content is downloaded, such as in an `Anchor` or in <<#onclick,`Download.onClick` without a target>>.
-
-The handler follows the clicked component's lifecycle in the same way as without a target, including [methodname]`allowDisabled()` for a button that disables itself on click:
+For any other component, pass the target as a third argument to [methodname]`Download.onClick`:
 
 [source,java]
 ----
-Download.onClick(button, DownloadHandler.forFile(file).allowDisabled(),
+Download.onClick(invoiceCard, DownloadHandler.forFile(invoicePdf),
         DownloadTarget.NEW_TAB);
 ----
+
+As with <<#onclick,a download without a target>>, the new tab opens in the browser's own click handler, without waiting for a server round trip, so popup blockers let it through. Opening a tab from a server-side click listener, for example with `Page.open`, happens only after the round trip and may be blocked. The new tab opens without access to the opening page (`noopener`) and without a `Referer` header (`noreferrer`).
+
+The handler runs only when the new tab requests the content, once per click, and the browser shows it when it can, for example a PDF, an image, or plain text. A handler that only gives a file name, with [methodname]`DownloadEvent.fileName(String)`, is served inline for this use; a handler that calls [methodname]`DownloadEvent.attachment(String)` itself keeps that choice instead. The handler itself is not changed, so the same instance can also be used where the content is downloaded, such as in an `Anchor` or in <<#onclick,a download without a target>>.
+
+The handler follows the clicked component's lifecycle in the same way as without a target, including [methodname]`allowDisabled()`.
 
 [methodname]`Download.onClick` also accepts a URL directly, for content the browser can already address, such as a static file, an application route, or an external page:
 
