@@ -206,7 +206,7 @@ void valueExceedsLimit_notificationShownSynchronously() {
 [#background-threads]
 == Process Updates from Background Threads
 
-A signal mutated *off* the UI thread — from a service callback, a [classname]`CompletableFuture`, or another session — doesn't propagate synchronously. The test [classname]`SignalEnvironment` queues the effect instead of running it inline. Call [methodname]`runPendingSignalsTasks()` to drain the queue before asserting:
+A signal mutated *off* the UI thread — from a service callback, a [classname]`CompletableFuture`, or another session — doesn't propagate synchronously. The test [classname]`SignalEnvironment` queues the effect instead of running it inline. [since:com.vaadin:vaadin@V25.4]#The next component query or [methodname]`roundTrip()` call runs the effects that are already queued#, but it doesn't wait for work that's still running. Call [methodname]`runPendingSignalsTasks()` to wait for the work and drain the queue before asserting:
 
 [source,java]
 ----
@@ -225,7 +225,7 @@ See <<{articles}/flow/testing/browserless/testing-signals#background-threads,sig
 
 <<{articles}/flow/ui-state/shared-signals#, Shared signals>> -- [classname]`SharedValueSignal`, [classname]`SharedNumberSignal`, [classname]`SharedListSignal`, and the other shared types -- are the most common source of background updates in a test. A change made in one session is propagated to every other session that observes the signal, and that propagation is inherently asynchronous: the observing side sees it through a queued effect rather than inline.
 
-As a result, a change that an observer should react to needs the same treatment as any other off-thread mutation. After triggering the change, call [methodname]`runPendingSignalsTasks()` before asserting on the observing side. A change made and observed on the same test thread -- such as mutating a shared signal and asserting a binding on the same view -- still propagates synchronously and needs no flush. For tests that drive several sessions or windows observing one shared signal, see <<test-multiple-users#signals,Share Signals between Users>>.
+As a result, a change that an observer should react to needs the same treatment as any other off-thread mutation. After triggering the change, run a component query or [methodname]`roundTrip()` on the observing side, or call [methodname]`runPendingSignalsTasks()`, before asserting. A change made and observed on the same test thread -- such as mutating a shared signal and asserting a binding on the same view -- still propagates synchronously and needs no flush. For tests that drive several sessions or windows observing one shared signal, see <<test-multiple-users#signals,Share Signals between Users>>.
 
 
 [#shared-signal-writes]
