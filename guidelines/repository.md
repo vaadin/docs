@@ -95,9 +95,8 @@ automatic review. To request a review, use one of these:
 Only users with write access can start a review. The one exception is the
 `totally-not-ai[bot]` app, which can request a review from `vaadin-review-bot`:
 an app is not a repository collaborator, so the permission check would always
-reject it. A pull request from a fork
-gets no review. The findings are suggestions.
-The author decides which of them to address.
+reject it. A pull request from a fork gets no review. The findings are
+suggestions. The author decides which of them to address.
 
 ## Previewing
 
