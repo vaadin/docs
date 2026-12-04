@@ -1,0 +1,238 @@
+---
+title: Testing JavaScript Calls
+page-title: Testing JavaScript calls in Vaadin browserless tests
+description: Check which JavaScript the server sends to the browser, and answer it the way the browser would.
+meta-description: Capture the JavaScript that a Vaadin application sends in a browserless test, assert on the calls for a component, and answer results and return channels.
+order: 27
+---
+
+
+= [since:com.vaadin:vaadin@V25.4]#Testing JavaScript Calls#
+
+A browserless test has no browser to run the JavaScript that the application sends with [methodname]`executeJs()`, [methodname]`callJsFunction()`, or a declared JavaScript definition. Instead, the test checks which JavaScript was sent, and answers it the way the browser would.
+The test environment sends the pending JavaScript of a UI, the way a server response would, when the UI is created, and at every navigation, reload, component query, [methodname]`roundTrip()` call, and tester interaction. How an application sends JavaScript is described in <<{articles}/flow/component-internals/element-api/calling-javascript#,Calling JavaScript from the Server>>.
+
+
+== Checking the JavaScript Sent to a UI
+
+Each UI that the test environment creates has a capture of the JavaScript sent to it, started before the UI navigates to its first view, so it also holds what the first view sends while it's navigated to. Get it with [methodname]`getExecutedJavaScript()` from the test class, the JUnit extension, or a window context ([classname]`BrowserlessUIContext`):
+
+[source,java]
+----
+navigate(ReportView.class);
+test(printButton).click();
+
+assertEquals(1, getExecutedJavaScript()
+        .getCalls(PrintJs.class, PrintJs::print).size());
+----
+
+Here, the print button calls the [methodname]`print()` method of `PrintJs`, a JavaScript definition, as described in <<#declared-javascript,Checking Calls of Declared JavaScript>>.
+
+After [methodname]`reload()`, or in another window, [methodname]`getExecutedJavaScript()` returns the capture of that UI, which starts empty, as a new page in a browser does.
+
+A capture has these queries:
+
+[cols="1,2"]
+|===
+| Method | Returns
+
+| [methodname]`getExecutions()`
+| Everything sent to the browser, in order, whichever element it was run on.
+
+| [methodname]`getExecutions(Component)`
+| What was run on the element of the component. JavaScript run on the page belongs to the UI, so passing the UI returns it.
+
+| [methodname]`getExecutions(Element)`
+| What was run on the element. JavaScript run on the page belongs to the element of the UI.
+
+| [methodname]`getExecutions(Class, Consumer)`
+| The calls of one method of a JavaScript definition, see <<#declared-javascript,Checking Calls of Declared JavaScript>>.
+
+| [methodname]`getCalls(Class, Consumer)`
+| The same calls as [classname]`JsCall` records, which name the definition, the method, and the arguments.
+
+| [methodname]`getFunctionCalls(Component, String)`
+| One list of arguments for each [methodname]`callJsFunction()` call of the named function on the element of the component, see <<#capturing-one-step,Capturing One Step>>.
+|===
+
+Each [classname]`ExecutedJavaScript.Execution` in the lists describes one piece of JavaScript that the browser received:
+
+[cols="1,2"]
+|===
+| Method | Returns
+
+| [methodname]`getElement()`
+| The element the JavaScript was run on, which is the element of the UI for JavaScript run on the page.
+
+| [methodname]`getUI()`
+| The UI whose browser the JavaScript was sent to.
+
+| [methodname]`getJsCall()`
+| For a call of a JavaScript definition, the [classname]`JsCall` that says which definition, which method, and which arguments, as the application wrote them. Empty for JavaScript run from a string.
+
+| [methodname]`getExpression()`
+| The JavaScript expression, in the form Flow sends it. A string run on an element with [methodname]`executeJs()` is wrapped so that it runs with the element as `this`, so check it with [methodname]`contains()`. For a call of a JavaScript definition, it's the declared expression of the method.
+
+| [methodname]`getParameters()`
+| The parameters of the expression, in the form Flow sends them. For JavaScript run on an element, the element follows the parameters that the application passed.
+
+| [methodname]`isWaitingForResult()`
+| Whether the application waits for a result that hasn't been given yet, see <<#answering-results,Answering Calls That Wait for a Result>>.
+|===
+
+JavaScript scheduled for an element that isn't visible isn't sent, as in a browser. It's captured once the element becomes visible.
+
+Everyone who gets this capture shares the same instance, so it holds everything the UI was sent for as long as the UI lives. [methodname]`stop()` and [methodname]`clear()` throw an [classname]`IllegalStateException` on it. To check a single step, start a capture of your own, as described in <<#capturing-one-step,Capturing One Step>>.
+
+
+== Capturing One Step
+
+To check only what a step of the test sends, start a capture of your own with [methodname]`ExecutedJavaScript.capture()` right before it, run the step, however many round trips it takes, and then query the capture. The following test checks that a click makes a calendar component call the `changeView` function of its web component, which it does with [methodname]`callJsFunction()`:
+
+[source,java]
+----
+ExecutedJavaScript executed = ExecutedJavaScript.capture();
+test(weekButton).click();
+
+assertEquals(List.of(List.of("timeGridWeek")),
+        executed.getFunctionCalls(calendar, "changeView"));
+----
+
+[methodname]`getFunctionCalls()` returns a list with one entry for each call of the named function on the element of the component, in the order the browser received them. Each entry is the list of the arguments of that call, because the function can be called several times, each time with several arguments. Here, the function was called once, with one argument.
+
+A capture holds everything sent to the browser of its UI after it was started, or last cleared, until [methodname]`stop()` is called or the UI is gone. JavaScript that's still pending when the capture starts is sent first and isn't part of it. A query sends whatever is still pending first, so the query includes JavaScript scheduled right before it. Querying doesn't consume anything, so a capture can be queried any number of times, and several captures of the same UI each see everything sent while they're active. The lists that the queries return can't be modified.
+
+[methodname]`capture()` captures the JavaScript of [methodname]`UI.getCurrent()`. Use [methodname]`capture(UI)` for another UI.
+
+
+[[declared-javascript]]
+== Checking Calls of Declared JavaScript
+
+The calls of a method of a JavaScript definition, an interface that extends [interfacename]`JsInvokers`, are looked up by calling the method, the way the application calls it. Renaming the method then updates the test, and a method that the definition doesn't have fails to compile. For example, a view locks the screen orientation through this definition:
+
+[source,java]
+----
+@JsDefinition
+public interface OrientationJs extends JsInvokers {
+    @JsExpression("return screen.orientation.lock($0)")
+    PendingJavaScriptResult lock(String orientation);
+
+    @JsExpression("return screen.orientation.unlock()")
+    PendingJavaScriptResult unlock();
+}
+----
+
+A test checks the calls of [methodname]`lock()` with [methodname]`getCalls()`:
+
+[source,java]
+----
+assertEquals(List.of(new JsCall(OrientationJs.class, "lock", List.of("landscape"))),
+        executed.getCalls(OrientationJs.class, js -> js.lock(null)));
+
+assertEquals(1, executed.getCalls(OrientationJs.class, OrientationJs::unlock).size());
+----
+
+The call in the lambda only names the method. It isn't sent and its arguments are ignored, so any value of the right type works, and a method without parameters can be a method reference. The lambda has to call exactly one method of the definition, or the query throws an [classname]`IllegalArgumentException`. Calls are matched by the name of the method, so the overloads of one name aren't told apart.
+
+[methodname]`getExecutions(Class, Consumer)` returns the same calls as [classname]`ExecutedJavaScript.Execution` objects, which can also be answered.
+
+
+[[answering-results]]
+== Answering Calls That Wait for a Result
+
+When the application waits for the result of the JavaScript, with [methodname]`then()` or [methodname]`toCompletableFuture()`, the test answers it as the browser would. [methodname]`resolve()` runs the success handler with the given return value, and [methodname]`reject()` runs the error handler with the given error message:
+
+[source,java]
+----
+ExecutedJavaScript executed = ExecutedJavaScript.capture();
+test(lockButton).click(); // calls lock(...).then(...)
+
+executed.getExecutions(OrientationJs.class, js -> js.lock(null))
+        .getFirst().resolve("landscape-primary");
+// or .reject("Not supported"), which runs the error handler
+----
+
+The value is converted to JSON the way Flow converts a value, and a [classname]`JsonNode` is used as it is. A browser answers a call only once, so answering a call a second time throws an [classname]`IllegalStateException`, as does answering JavaScript whose result the application doesn't wait for. [methodname]`isWaitingForResult()` tells whether a call can still be answered.
+
+Add the [methodname]`then()` handler before the JavaScript is sent, which happens at the next of the steps listed in the introduction. Once the JavaScript is sent, adding a handler throws an [classname]`IllegalStateException`.
+
+
+== Calling a Return Channel
+
+A [classname]`ReturnChannelRegistration` passed to the JavaScript as a parameter can be called with [methodname]`invokeReturnChannel()`, the way the JavaScript would call it in the browser. The arguments are converted to JSON like a return value:
+
+[source,java]
+----
+ExecutedJavaScript executed = ExecutedJavaScript.capture();
+view.listenToResize(); // calls executeJs("...", channel)
+
+executed.getExecutions().getLast().invokeReturnChannel(800, 600);
+----
+
+A round trip runs before the call, as the browser acts on the latest response. Another one runs after the call, which sends the JavaScript that the handler of the channel schedules. When the JavaScript received several return channels, pick one by its index in [methodname]`getParameters()` with [methodname]`invokeReturnChannelAt()`.
+
+The UI that the JavaScript was sent to must be the current UI, since the handler of the channel runs in it. With several windows, activate the window first, for example with [methodname]`window.activate()`.
+
+The call throws an [classname]`IllegalStateException` where Flow would ignore the message from the browser:
+
+* the channel has been removed
+* the element of the channel is detached or hidden
+* the element is disabled, and the channel doesn't use [methodname]`DisabledUpdateMode.ALWAYS`
+
+
+== Clearing a Capture
+
+A test that plays the browser step by step can call [methodname]`clear()` after checking a step. The capture then forgets what it has captured so far, and the next query only sees what's sent afterwards:
+
+[source,java]
+----
+List<List<Object>> pages = executed.getFunctionCalls(viewer, "scrollToPage");
+executed.clear();
+----
+
+[methodname]`clear()` doesn't send the JavaScript that's still pending, so JavaScript scheduled right before, for example by a result handler that [methodname]`resolve()` ran, is seen by the next query. The executions that a query has already returned can still be answered. Clearing doesn't stop the capture.
+
+
+== Answering JavaScript in Every UI
+
+JavaScript that reads something only the browser knows, such as the time zone of the user, can be answered for the whole test environment with a [interfacename]`JavaScriptHandler`. Every UI that the environment creates, also on a reload or in a new window, gets its own instance of the handler before the UI is initialized. The handler sees each piece of JavaScript as it's sent, also while a view is navigated to. The application then behaves as it does in a browser, without the test doing anything:
+
+[source,java]
+----
+public class BrowserInHelsinki implements JavaScriptHandler {
+    @Override
+    public void handle(ExecutedJavaScript.Execution execution) {
+        if (execution.isWaitingForResult() && execution.getExpression()
+                .contains("resolvedOptions().timeZone")) {
+            execution.resolve("Europe/Helsinki");
+        }
+    }
+}
+
+@BrowserlessTestConfig(javaScriptHandlers = BrowserInHelsinki.class)
+class ScheduleViewTest extends BrowserlessTest {
+    @Test
+    void showsTimesInTheUsersTimeZone() {
+        ScheduleView view = navigate(ScheduleView.class);
+        assertEquals("Times shown in Europe/Helsinki",
+                view.getTimeZone().getText());
+    }
+}
+----
+
+A handler is offered every piece of JavaScript and ignores what it doesn't simulate. [methodname]`getUI()` of the execution tells which UI the JavaScript was sent to. Handlers run after the built-in simulation of server-side focus and blur calls, which is described in <<component-testers#focus,Focus and Blur>>, in the order they're registered. A handler must be a public class with a public constructor without arguments. A handler can also call [methodname]`invokeReturnChannel()`, for a channel that the browser calls as soon as the JavaScript runs.
+
+JavaScript that a handler makes the application schedule, from a result handler for example, is sent at the next of the steps listed in the introduction, as with a browser.
+
+Handlers declared on the test class and on the test method accumulate. Without the annotation, add them with [methodname]`BrowserlessConfiguration.builder().withJavaScriptHandlers()`, see <<test-configuration#,Test Configuration>>.
+
+
+== The Pending JavaScript Queue
+
+Don't call [methodname]`UIInternals.dumpPendingJavaScriptInvocations()` in a test. Check the JavaScript with a capture instead:
+
+- The test environment sends the pending JavaScript at every step listed in the introduction, so the method returns an empty list at the points where a test would call it.
+- Any call takes the queue, even when the list it returns is empty. The JavaScript in it is then hidden from the focus simulation, the handlers, and the captures, and the next step fails with an [classname]`IllegalStateException` that points to [classname]`ExecutedJavaScript`.
+
+
+[discussion-id]`3A931034-7DFB-4372-9030-5DBE1AEC3E5C`
