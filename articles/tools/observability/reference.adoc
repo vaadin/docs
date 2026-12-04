@@ -495,7 +495,8 @@ When a user says a click took a second and `vaadin.request.duration` says the se
 Two of the client meters make most of that remainder readable, with no configuration beyond `vaadin.observability.client`.
 
 `vaadin.client.request.duration` is the same round trip as `vaadin.request.duration`, measured at the browser's end.
-It runs from sending the request until its response has arrived and been parsed, so time that the request waits in the browser before it's sent isn't included, and shows up in none of the timers.
+It runs from sending the request until its response has arrived and been parsed.
+Time that the request waits in the browser before it's sent isn't included, and shows up in none of the timers.
 A request that's sent again, after a timeout or a reconnect, is timed from the attempt that was answered.
 Subtract the server's figure for the same route, and what's left is the network, plus the time the browser takes to parse the response:
 
@@ -516,11 +517,14 @@ A response that arrives in fifty milliseconds and takes four hundred to render i
 The render time includes loading the eager and inline resources that the message brings with it.
 Lazy ones load after the message has been applied and aren't counted, except a dynamic import, which the client loads before it applies the message whatever its load mode.
 Its samples also include messages that the server pushes on its own, without a request.
-Only messages that were applied are timed: a message that the client discarded or failed to apply isn't.
+The render meter times only messages that were applied.
+A message that the client discarded or failed to apply gets no render sample, but the request that it answers is still timed.
 
 Four things are worth knowing about both:
 
-Both work everywhere:: The meters are timed from the `vaadin-request` and `vaadin-server-message` events of Flow's client, described in <<{articles}/flow/advanced/server-client-communication#watching-requests-and-messages-from-page-scripts,Watching Requests and Messages from Page Scripts>>, so they're recorded in production mode, and over every transport, including [annotationname]`@Push(transport = WEBSOCKET)`.
+Both work everywhere:: The meters are timed from the `vaadin-request` and `vaadin-server-message` events of Flow's client.
+So they're recorded in production mode, and over every transport, including [annotationname]`@Push(transport = WEBSOCKET)`.
+The events are described in <<{articles}/flow/advanced/server-client-communication#watching-requests-and-messages-from-page-scripts,Watching Requests and Messages from Page Scripts>>.
 A message that the server pushes on its own has no request, so it's timed only by the render meter.
 
 Heartbeats and static resources get no samples of their own:: Flow's client doesn't announce them.
