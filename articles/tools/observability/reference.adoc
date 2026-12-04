@@ -508,6 +508,9 @@ Subtract the server's figure for the same route, and what's left is the network,
 / rate(vaadin_request_duration_seconds_count{vaadin_request_type="uidl"}[5m])
 ----
 
+With [annotationname]`@Push(transport = WEBSOCKET)`, the client sends its requests over the push connection instead, and the server tags them `push`, not `uidl`.
+That bucket also holds the push channel's own requests, so the subtraction doesn't work for those applications.
+
 `vaadin.client.render.duration` is the third segment, after the network and the server: how long Flow's client spent applying the response to the page.
 A response that arrives in fifty milliseconds and takes four hundred to render is a browser problem -- typically a heavy component tree, an expensive renderer, or a slow eager resource that the message brings -- and neither of the other two timers can show it.
 The render time includes loading the eager and inline resources that the message brings with it.
@@ -519,10 +522,9 @@ Four things are worth knowing about both:
 
 Both work everywhere:: The meters are timed from the `vaadin-request` and `vaadin-server-message` events of Flow's client, described in <<{articles}/flow/advanced/server-client-communication#watching-requests-and-messages-from-page-scripts,Watching Requests and Messages from Page Scripts>>, so they're recorded in production mode, and over every transport, including [annotationname]`@Push(transport = WEBSOCKET)`.
 A message that the server pushes on its own has no request, so it's timed only by the render meter.
-With WebSocket push, though, the client sends its requests over the push connection, and the server tags them `push`, not `uidl`.
-That bucket also holds the push channel's own requests, so the subtraction above doesn't work for those applications.
 
 Heartbeats and static resources get no samples of their own:: Flow's client doesn't announce them.
+An eager resource that a message brings is still counted in that message's render time, but a heartbeat isn't timed at all.
 The collector's own request that carries the samples to the server is left out too, so the kit doesn't report itself.
 
 Bootstrap isn't an interaction:: The first UIDL response, which builds the page, is covered by `vaadin.client.bootstrap.duration` and excluded here.
