@@ -350,12 +350,64 @@ All testers inherit from [classname]`ComponentTester`, which provides methods us
 | [methodname]`roundTrip()`
 | Simulates a server round-trip, processing any pending client-server communication. [since:com.vaadin:vaadin@V25.4]#It also runs the tasks queued with [methodname]`UI.access()`#.
 
+| [methodname]`focus()`, [methodname]`blur()`
+| Move keyboard focus to the component, or take it away. See <<#focus,Focus and Blur>>.
+
+| [methodname]`isFocused()`
+| Returns `true` if the component has keyboard focus.
+
 | [methodname]`fireDomEvent(String)`
-| Fires a DOM event on the component, such as `"blur"` or `"focus"`.
+| Fires a DOM event on the component. A `"focus"` or `"blur"` event fired this way doesn't change which component has focus.
 
 | [methodname]`find(Class)`
 | Creates a component query scoped to the children of the wrapped component.
 |===
+
+
+[#focus]
+=== Focus and Blur
+
+Browserless tests keep track of the component that has keyboard focus in each window.
+Focus moves to a component only when a tester clicks it with the shared [methodname]`click()` method, for example [methodname]`ButtonTester.click()`, or when a tester changes its value, for example with [methodname]`setValue()` or [methodname]`selectItem()`.
+[methodname]`focus()` and [methodname]`blur()` move it explicitly, as described below.
+The component that had focus gets a blur event first, and then the new one gets a focus event.
+A blur listener runs before the click listener of the button that the test clicks next:
+
+[source,java]
+----
+window.test(amountField).setValue("100"); // focuses the field
+window.test(saveButton).click(); // the field's blur listener runs first
+----
+
+Clicking a component that isn't [interfacename]`Focusable`, such as a [classname]`Div`, blurs the focused component and leaves no component focused.
+
+No other focus move is simulated.
+Focus moves that a browser makes on its own aren't, such as focusing a field that has [methodname]`setAutofocus(true)`, or moving focus into a modal dialog that opens.
+Other tester actions don't move focus either, although the user's click would.
+This is a current limitation of browserless testing.
+Examples are:
+
+- clicking or selecting Grid rows, such as with [methodname]`GridTester.clickRow()` or [methodname]`select()`
+- selecting a tab with [classname]`TabsTester` or [classname]`TabSheetTester`
+- opening or closing a [classname]`Details` or an [classname]`Accordion` panel
+- clicking an item with [classname]`MenuBarTester` or [classname]`ContextMenuTester`
+- the [methodname]`confirm()`, [methodname]`cancel()`, and [methodname]`reject()` actions of [classname]`ConfirmDialogTester`
+- testers with a [methodname]`click()` method of their own, such as [methodname]`RadioButtonTester.click()`, [methodname]`AnchorTester.click()`, and [methodname]`SideNavTester.click()`
+
+[methodname]`focus()` moves focus to the component explicitly.
+[methodname]`blur()` takes focus away from it, which a test needs when it interacts with no other component afterwards.
+Both require a [interfacename]`Focusable` component that's attached, enabled, visible, and not behind a modal overlay, and throw an exception otherwise.
+Unlike other actions, they work on a read-only field.
+
+Server-side calls of [methodname]`Focusable.focus()` and [methodname]`Focusable.blur()` take effect as they do in a browser.
+The simulated client runs them after a tester click or value change whose listener made the call, for example a click listener that opens a dialog and focuses a field in it.
+A call made anywhere else, including in a listener of a tester action that doesn't move focus, takes effect on the next [methodname]`roundTrip()` or [methodname]`isFocused()` check, [since:com.vaadin:vaadin@V25.4]#or on the next component query#.
+The focus or blur event of the component that the application focused or blurred reports [methodname]`isFromClient()` as `false`.
+
+[since:com.vaadin:vaadin@V25.4]#A focused component that becomes disabled, hidden, or detached, itself or through a parent, loses focus without a blur event#, as in a browser.
+For a disabled or hidden component, this happens when the change reaches the simulated client: after the current tester click or value change, or on the next [methodname]`roundTrip()`, component query, or [methodname]`isFocused()` check.
+A detached component loses focus at once.
+The component doesn't get focus back when it's enabled, shown, or attached again.
 
 
 [role="since:com.vaadin:vaadin@V25.2"]
