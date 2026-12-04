@@ -318,6 +318,8 @@ grid.addColumn(LitRenderer
 
 The template string here is passed for the static [methodname]`LitRenderer.of()` method. Every property in the template needs to be defined in the [methodname]`withProperty()` method. The `${item.name}` is the Lit syntax for interpolating properties into the template. See the https://lit.dev/docs/templates/overview/[Lit documentation] for more.
 
+[since:com.vaadin:vaadin@V25.4]#Passing the template as a string is deprecated#, because it doesn't work under a strict Content Security Policy. Declare the template in Java instead, as described in <<#declaring-lit-templates,Declaring Lit Templates>>.
+
 When using a custom Web Component or a Vaadin element in a Lit renderer, remember to import the component. This can be done using link:https://vaadin.com/api/platform/com/vaadin/flow/component/dependency/JsModule.html[`@JsModule`] or link:https://vaadin.com/api/platform/com/vaadin/flow/component/dependency/Uses.html[`@Uses`], if the component has a server-side counterpart. It ensures that all `StyleSheet`, `HtmlImport`, and `JavaScript` dependencies for the component are loaded when the Grid is used.
 
 
@@ -425,6 +427,40 @@ grid.addColumn(LitRenderer.<Person> of(
 The functions defined by the [methodname]`withFunction()` method can be called with any number of additional parameters. The additional argument of type [classname]`String` (the updated profession) is obtained from the second handler parameter with [methodname]`args.getString(0)`, where the number is the index of the argument in the [classname]`JsonArray`.
 
 
+[[rendering-links-and-images-in-lit-renderers]]
+==== Rendering Links & Images in Lit Renderers
+
+Lit renderers are well suited for rendering links and images, since they don't create a server-side component for each cell. To link to another view in the application, generate the URL of the route on the server side, and bind it to the `href` attribute of an `<a>` element. The router handles clicks on links to application routes without a full page reload.
+
+[source,java]
+----
+grid.addColumn(LitRenderer.<Person> of(
+    """
+        <a href="${item.url}">${item.name}</a>
+        """)
+    .withProperty("name", Person::getName)
+    .withProperty("url", person -> RouteConfiguration.forSessionScope()
+            .getUrl(PersonView.class, person.getId())))
+    .setHeader("Name");
+----
+
+If clicking the link should run server-side code instead of navigating to a URL, render a button instead -- for example, `<vaadin-button theme="tertiary">` -- and handle the click with a function as described in <<handling-events-in-lit-renderers,Handling Events in Lit Renderers>>.
+
+Images are rendered similarly, by binding the image URL to the `src` attribute of an `<img>` element. Remember to provide alternative text for the image:
+
+[source,java]
+----
+grid.addColumn(LitRenderer.<Person> of(
+    """
+        <img src="${item.pictureUrl}" alt="${item.name}"
+             style="height: 48px; width: 48px;">
+        """)
+    .withProperty("pictureUrl", Person::getPictureUrl)
+    .withProperty("name", Person::getName))
+    .setHeader("Picture");
+----
+
+
 ==== Accessing Model Properties
 
 In addition to the most commonly used `item` and `index`, `Grid` has the following meta properties associated with each item. You can access these properties in the template via the `model` object.
@@ -472,6 +508,63 @@ grid.addColumn(LitRenderer.<Person> of(
         }
     }));
 ----
+
+
+[[declaring-lit-templates]]
+[role="since:com.vaadin:vaadin@V25.4"]
+==== Declaring Lit Templates
+
+A template passed to [methodname]`LitRenderer.of()` as a string is sent to the browser, which compiles it into JavaScript. A <<{articles}/flow/security/protections/content-security-policy#built-in-strict-csp,strict Content Security Policy>> blocks that. To avoid it, declare the template in Java instead, as a method that returns [classname]`CompiledLitTemplate` in an interface that extends [interfacename]`JsSnippets` and is annotated with [annotationname]`@JsDefinition`. The build puts the template into the frontend bundle, and the browser runs it from there. See <<{articles}/flow/component-internals/element-api/calling-javascript#declaring-snippets,Declaring Snippets>> for how such interfaces work.
+
+The expression of the method is the body of a function that returns the template. Write the markup between backticks after `html`, the tag of a Lit template. The arguments of the Java method are available in the template as `$0`, `$1`, and so on. They're sent to the browser once, when the renderer is set up, so they're the same for every item. Values that differ by item go into properties, as with a string template:
+
+[source,java]
+----
+@JsDefinition
+public interface PersonTemplates extends JsSnippets {
+
+    @JsExpression("return html`<b title=${$0}>${item.name}</b>`;")
+    CompiledLitTemplate name(String title);
+}
+----
+
+Get an implementation of the interface from [methodname]`JsSnippets.of()`, and pass the template that its method returns to [methodname]`LitRenderer.of()`. The rest of the renderer is set up the same way as for a string template:
+
+[source,java]
+----
+private static final PersonTemplates TEMPLATES = JsSnippets.of(PersonTemplates.class);
+
+grid.addColumn(LitRenderer.<Person> of(TEMPLATES.name("Name of the person"))
+        .withProperty("name", Person::getName))
+        .setHeader("Name");
+----
+
+The function gets the same values as a string template, as parameters: `item`, `index`, `model`, `itemKey`, `root`, and the `live` directive of Lit. One thing is different: the functions added with [methodname]`withFunction()` are members of `functions`. The template of <<#handling-events-in-lit-renderers,Handling Events in Lit Renderers>> calls `${handleUpdate}`. Declared, it calls `${functions.handleUpdate}`:
+
+[source,java]
+----
+@JsDefinition
+public interface ActionTemplates extends JsSnippets {
+
+    @JsExpression("""
+            return html`
+                <button @click="${functions.handleUpdate}">Update</button>
+                <button @click="${functions.handleRemove}">Remove</button>`;
+            """)
+    CompiledLitTemplate actions();
+}
+----
+
+[source,java]
+----
+grid.addColumn(LitRenderer.<Person> of(JsSnippets.of(ActionTemplates.class).actions())
+        .withFunction("handleUpdate", this::update)
+        .withFunction("handleRemove", this::remove))
+        .setHeader("Actions");
+----
+
+See [classname]`CompiledLitTemplate` in the API documentation for all the values that the function gets.
+
 
 ++++
 <style>

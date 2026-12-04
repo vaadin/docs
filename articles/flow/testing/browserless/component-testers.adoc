@@ -43,13 +43,15 @@ TextFieldTester tester = window.test(TextFieldTester.class, textField);
 
 Before performing any action, testers verify that the component is in a usable state. An action fails with a clear error message if the component is:
 
-- Not visible
+- Not visible, or inside a parent that isn't visible
 - Not enabled
 - Not attached to the UI
 - Behind a modal overlay
 - [since:com.vaadin:vaadin@V25.3]#Read-only, when it is a value component#
 
 This catches common issues where a test passes by calling the Java API directly, but the corresponding user action would be impossible in a browser.
+
+Methods that read what a component shows, such as [methodname]`getText()`, also fail when the component is detached or not visible, [since:com.vaadin:vaadin@V25.4]#or when it's inside a parent that isn't visible#. A user can't see the component then.
 
 
 === Common Testers
@@ -76,7 +78,10 @@ The following table shows frequently used testers and their key methods:
 | [methodname]`selectItem(String)`, [methodname]`selectItem(int)`
 
 | [classname]`ComboBox`
-| [methodname]`selectItem(String)`, [methodname]`getSuggestionItems()`
+| [methodname]`selectItem(String)`, [methodname]`getSuggestionItems()`, [since:com.vaadin:vaadin@V25.4]#[methodname]`selectItemContaining(String)`#
+
+| [classname]`MultiSelectComboBox`
+| [classname]`MultiSelectComboBoxTester`: [methodname]`setFilter(String)`, [methodname]`getSuggestions()`, [methodname]`getSelected()`, [since:com.vaadin:vaadin@V25.4]#[methodname]`selectItems(String...)`, [methodname]`deselectItems(String...)`, [methodname]`deselectAll()`, [methodname]`selectItemContaining(String)`, [methodname]`selectItemsContaining(String...)`#
 
 | [classname]`DatePicker`, [classname]`TimePicker`
 | [methodname]`setValue(value)`, [since:com.vaadin:vaadin@V25.3]#[methodname]`clear()`, [methodname]`clickClearButton()`, [methodname]`isValid()`#
@@ -89,6 +94,12 @@ The following table shows frequently used testers and their key methods:
 
 | [since:com.vaadin:vaadin@V25.3]#[classname]`TreeGrid`#
 | [classname]`TreeGridTester`: [methodname]`expand(int)`, [methodname]`collapse(int)`, [methodname]`isExpanded(int)`, [methodname]`hasChildren(int)`, plus everything [classname]`GridTester` offers
+
+| [classname]`Tabs`
+| [classname]`TabsTester`: [methodname]`select(String)`, [methodname]`select(int)`, [methodname]`isSelected(String)`, [methodname]`getTab(String)`, [since:com.vaadin:vaadin@V25.4]#[methodname]`getTabLabels()`, [methodname]`getSelectedTabLabel()`#
+
+| [classname]`TabSheet`
+| [classname]`TabSheetTester`: [methodname]`select(String)`, [methodname]`select(int)`, [methodname]`isSelected(String)`, [methodname]`getTabContent(String)`, [since:com.vaadin:vaadin@V25.4]#[methodname]`getTabLabels()`, [methodname]`getSelectedTabLabel()`#
 
 | [classname]`Notification`
 | [methodname]`getText()`
@@ -188,6 +199,45 @@ window.test(categorySelect).selectItem("Meals & Entertainment");
 ====
 
 
+[role="since:com.vaadin:vaadin@V25.4"]
+=== Selecting Combo Box Items by Partial Text
+
+[methodname]`selectItemContaining()` on [classname]`ComboBoxTester` and [classname]`MultiSelectComboBoxTester` selects an item by part of its text, the way a user types into the field and picks the remaining suggestion. The tester applies the text as the filter, so the component's own filtering decides what matches. By default, that's a case-insensitive match anywhere in the item label. A custom item filter or the filter of a data provider applies the same way.
+
+Exactly one item has to match. When no item or more than one item matches, the method throws an [classname]`IllegalArgumentException` and leaves the selection unchanged. This holds even when the text is the full label of one of the matching items. To select an item by its exact label, use [methodname]`selectItem()`, or [methodname]`selectItems()` on [classname]`MultiSelectComboBoxTester`, instead.
+
+[source,java]
+----
+// Items: "Berlin", "Bern", "Bernau", "Helsinki"
+window.test(city).selectItemContaining("hel");    // Selects "Helsinki"
+window.test(city).selectItemContaining("bernau"); // Selects "Bernau"
+window.test(city).selectItemContaining("bern");   // Throws: "Bern" and "Bernau" match
+----
+
+After the selection, the filter is cleared, as in the browser. On a [classname]`MultiSelectComboBox` with `keepFilter` enabled, the filter stays at the text.
+
+
+[role="since:com.vaadin:vaadin@V25.4"]
+=== Selecting Items in a Multi-Select Combo Box
+
+[classname]`MultiSelectComboBoxTester` adds items to the selection and removes them from it, as checking and unchecking items in the overlay does. Items that are already selected stay selected, and deselecting an item keeps the others selected:
+
+[source,java]
+----
+// Items: "Berlin", "Bern", "Helsinki", "Turku"
+window.test(cities).selectItems("Berlin", "Turku"); // Berlin, Turku
+window.test(cities).selectItemsContaining("hel");   // Berlin, Turku, Helsinki
+window.test(cities).deselectItems("Berlin");        // Turku, Helsinki
+window.test(cities).deselectAll();                  // Empty
+----
+
+[methodname]`selectItems()` matches exact labels against the current suggestions, so a filter set with [methodname]`setFilter()` applies. [methodname]`deselectItems()` matches exact labels against the selection, so it also removes an item that the filter hides. Both throw an [classname]`IllegalArgumentException` when a label matches none of these items, and then leave the selection unchanged.
+
+[methodname]`selectItemContaining()` adds the one item that a partial text matches. [methodname]`selectItemsContaining()` adds every item that each of the given texts matches, and throws only when a text matches no item.
+
+The [methodname]`selectItem(String...)` method of [classname]`MultiSelectComboBoxTester` replaces the whole selection and is deprecated. To replace the selection, call [methodname]`deselectAll()` and then [methodname]`selectItems()`. Unlike the deprecated method, [methodname]`selectItems()` throws when any of the labels matches no item.
+
+
 [role="since:com.vaadin:vaadin@V25.3"]
 === Slot-Scoped Finders
 
@@ -253,7 +303,7 @@ window.test(name).clickClearButton(); // Requires a visible clear button
 
 A field can legitimately end up invalid once emptied, a required field for instance, so [methodname]`clear()` never refuses.
 
-Selection components use their own wording for the same action: [methodname]`deselectItem()` on [classname]`RadioButtonGroupTester`, [methodname]`clearSelection()` on [classname]`MultiSelectListBoxTester`, and [methodname]`deselectAll()` on [classname]`GridTester`. On [classname]`ComboBoxTester`, [methodname]`selectItem(null)` clears the selection without a clear button.
+Selection components use their own wording for the same action: [methodname]`deselectItem()` on [classname]`RadioButtonGroupTester`, [methodname]`clearSelection()` on [classname]`MultiSelectListBoxTester`, [methodname]`deselectAll()` on [classname]`GridTester`, and [since:com.vaadin:vaadin@V25.4]#[methodname]`deselectAll()` on [classname]`MultiSelectComboBoxTester`#. On [classname]`ComboBoxTester`, [methodname]`selectItem(null)` clears the selection without a clear button.
 
 
 [role="since:com.vaadin:vaadin@V25.3"]
@@ -348,12 +398,64 @@ All testers inherit from [classname]`ComponentTester`, which provides methods us
 | [methodname]`roundTrip()`
 | Simulates a server round-trip, processing any pending client-server communication. [since:com.vaadin:vaadin@V25.4]#It also runs the tasks queued with [methodname]`UI.access()`#.
 
+| [methodname]`focus()`, [methodname]`blur()`
+| Move keyboard focus to the component, or take it away. See <<#focus,Focus and Blur>>.
+
+| [methodname]`isFocused()`
+| Returns `true` if the component has keyboard focus.
+
 | [methodname]`fireDomEvent(String)`
-| Fires a DOM event on the component, such as `"blur"` or `"focus"`.
+| Fires a DOM event on the component. A `"focus"` or `"blur"` event fired this way doesn't change which component has focus.
 
 | [methodname]`find(Class)`
 | Creates a component query scoped to the children of the wrapped component.
 |===
+
+
+[#focus]
+=== Focus and Blur
+
+Browserless tests keep track of the component that has keyboard focus in each window.
+Focus moves to a component only when a tester clicks it with the shared [methodname]`click()` method, for example [methodname]`ButtonTester.click()`, or when a tester changes its value, for example with [methodname]`setValue()` or [methodname]`selectItem()`.
+[methodname]`focus()` and [methodname]`blur()` move it explicitly, as described below.
+The component that had focus gets a blur event first, and then the new one gets a focus event.
+A blur listener runs before the click listener of the button that the test clicks next:
+
+[source,java]
+----
+window.test(amountField).setValue("100"); // focuses the field
+window.test(saveButton).click(); // the field's blur listener runs first
+----
+
+Clicking a component that isn't [interfacename]`Focusable`, such as a [classname]`Div`, blurs the focused component and leaves no component focused.
+
+No other focus move is simulated.
+Focus moves that a browser makes on its own aren't, such as focusing a field that has [methodname]`setAutofocus(true)`, or moving focus into a modal dialog that opens.
+Other tester actions don't move focus either, although the user's click would.
+This is a current limitation of browserless testing.
+Examples are:
+
+- clicking or selecting Grid rows, such as with [methodname]`GridTester.clickRow()` or [methodname]`select()`
+- selecting a tab with [classname]`TabsTester` or [classname]`TabSheetTester`
+- opening or closing a [classname]`Details` or an [classname]`Accordion` panel
+- clicking an item with [classname]`MenuBarTester` or [classname]`ContextMenuTester`
+- the [methodname]`confirm()`, [methodname]`cancel()`, and [methodname]`reject()` actions of [classname]`ConfirmDialogTester`
+- testers with a [methodname]`click()` method of their own, such as [methodname]`RadioButtonTester.click()`, [methodname]`AnchorTester.click()`, and [methodname]`SideNavTester.click()`
+
+[methodname]`focus()` moves focus to the component explicitly.
+[methodname]`blur()` takes focus away from it, which a test needs when it interacts with no other component afterwards.
+Both require a [interfacename]`Focusable` component that's attached, enabled, visible, and not behind a modal overlay, and throw an exception otherwise.
+Unlike other actions, they work on a read-only field.
+
+Server-side calls of [methodname]`Focusable.focus()` and [methodname]`Focusable.blur()` take effect as they do in a browser.
+The simulated client runs them after a tester click or value change whose listener made the call, for example a click listener that opens a dialog and focuses a field in it.
+A call made anywhere else, including in a listener of a tester action that doesn't move focus, takes effect on the next [methodname]`roundTrip()` or [methodname]`isFocused()` check, [since:com.vaadin:vaadin@V25.4]#or on the next component query#.
+The focus or blur event of the component that the application focused or blurred reports [methodname]`isFromClient()` as `false`.
+
+[since:com.vaadin:vaadin@V25.4]#A focused component that becomes disabled, hidden, or detached, itself or through a parent, loses focus without a blur event#, as in a browser.
+For a disabled or hidden component, this happens when the change reaches the simulated client: after the current tester click or value change, or on the next [methodname]`roundTrip()`, component query, or [methodname]`isFocused()` check.
+A detached component loses focus at once.
+The component doesn't get focus back when it's enabled, shown, or attached again.
 
 
 [role="since:com.vaadin:vaadin@V25.2"]

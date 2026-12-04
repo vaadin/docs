@@ -38,6 +38,16 @@ The following MIME type categories are supported: images (`image/*`), text (`tex
 Uploading a file whose name matches one that is still pending, that is, uploaded but not yet sent with a prompt, throws an [classname]`IllegalArgumentException`. Removing the earlier file from the upload list frees the name, and once a prompt has consumed the pending files, the name can be used again.
 
 
+[[uploads-in-progress]]
+== Uploads in Progress
+
+A prompt sent while a file is still uploading would reach the LLM without the file. With an [classname]`Upload` or [classname]`UploadManager` as the file receiver, the orchestrator therefore <<component-interfaces#disabling-submit,disables submitting>> on the input until the upload has finished. For the browser to show this during the upload, enable <<index#server-push,server push>> or polling with [methodname]`UI.setPollInterval()`. Without push or polling, the browser may show the input as enabled during the upload, and the user can still send a message. An application that has push enabled for streaming needs nothing more.
+
+With a custom [classname]`AiFileReceiver`, the orchestrator doesn't disable submitting during an upload. Override [methodname]`isUploading()` in the receiver to return `true` while a file is uploading, so that the orchestrator can ignore a prompt instead of sending it without the file.
+
+The orchestrator ignores a prompt that arrives during an upload, whether it comes from the input or from a [methodname]`prompt(message)` call, and logs a warning. The file stays in the upload list and goes with the next prompt. A [methodname]`prompt(message, attachments)` call still goes through, because it doesn't take attachments from the file receiver.
+
+
 == Persisting Attachments
 
 The orchestrator passes attachments to the LLM with each request but does not store them afterward. To save attachments to your own storage and look them up later -- for example when the user clicks one in the message list -- use [methodname]`withRequestListener()` (see <<listeners#,Request & Response Listeners>>) and [methodname]`withAttachmentClickListener()`:

@@ -1,8 +1,8 @@
 ---
 title: Test Environment and Lifecycle
 page-title: Test Environment and Lifecycle | Vaadin
-description: Browserless application contexts and base classes, environment lifecycle, route scanning, navigation, and simulated server round trips.
-meta-description: Vaadin browserless application contexts and base classes, with the environment lifecycle, route scanning, navigation, and simulated server round trips in tests.
+description: Browserless application contexts and base classes, environment lifecycle, route scanning, navigation, page reloads, and simulated server round trips.
+meta-description: Vaadin browserless application contexts and base classes, with the environment lifecycle, route scanning, navigation, page reloads, and simulated server round trips in tests.
 order: 10
 ---
 
@@ -99,6 +99,39 @@ HasElement view = window.getCurrentView();
 ----
 
 
+[#reload]
+[role="since:com.vaadin:vaadin@V25.4"]
+== Reloading the Page
+
+Use [methodname]`reload()` to simulate the user reloading the page, as with kbd:[F5] in a browser.
+It detaches the current [classname]`UI`, fires its detach listeners, and creates a new [classname]`UI` in the same [classname]`VaadinSession`.
+The new [classname]`UI` renders the location that was shown before the reload again, including its route parameters and query string.
+Session attributes and the security context survive the reload.
+The state of the old [classname]`UI` doesn't, including which component had focus.
+No component has focus after the reload, unless the new view focuses one itself.
+
+A view annotated with <<{articles}/flow/advanced/preserving-state-on-refresh#,`@PreserveOnRefresh`>> keeps its instance and its state.
+Any other view is created again:
+
+[source,java]
+----
+CounterView view = window.navigate(CounterView.class);
+window.findButton().withText("Increment").click();
+
+// Fails unless the reload shows a CounterView
+CounterView afterReload = window.reload(CounterView.class);
+// The same instance as view with @PreserveOnRefresh, a new one without it
+----
+
+[methodname]`reload()` without arguments returns the view shown after the reload.
+[methodname]`reload(Class)` also checks that the view is of the given type, like the navigation methods.
+
+Reloading a window leaves the other windows of the same user untouched.
+The window keeps working after the reload: its [methodname]`getUI()` returns the new [classname]`UI`, and every testing method acts on it.
+This also holds when application code reloads the page with [methodname]`Page.reload()`, for example in a click listener.
+A [classname]`UI` reference that the test kept from before the reload points to the detached [classname]`UI`.
+
+
 == Simulating Keyboard Shortcuts
 
 Use [methodname]`fireShortcut()` to simulate keyboard shortcuts registered with Vaadin's shortcut API:
@@ -121,7 +154,8 @@ See <<component-query#components-a-query-cannot-find,Components a Query Cannot F
 == Server Round Trips
 
 `roundTrip()` processes pending client-server communication in the simulated environment.
-It does not start a browser or execute client-side JavaScript.
+It does not start a browser.
+[since:com.vaadin:vaadin@V25.4]#It sends the pending JavaScript of the UI to a simulated client, which doesn't run it#, as described in <<javascript#,Testing JavaScript Calls>>.
 Signal task processing is described separately in <<testing-signals#,Signal Test Environment>>.
 
 [#access-tasks]
