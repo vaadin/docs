@@ -78,7 +78,10 @@ The following table shows frequently used testers and their key methods:
 | [methodname]`selectItem(String)`, [methodname]`selectItem(int)`
 
 | [classname]`ComboBox`
-| [methodname]`selectItem(String)`, [methodname]`getSuggestionItems()`
+| [methodname]`selectItem(String)`, [methodname]`getSuggestionItems()`, [since:com.vaadin:vaadin@V25.4]#[methodname]`selectItemContaining(String)`#
+
+| [classname]`MultiSelectComboBox`
+| [classname]`MultiSelectComboBoxTester`: [methodname]`setFilter(String)`, [methodname]`getSuggestions()`, [methodname]`getSelected()`, [since:com.vaadin:vaadin@V25.4]#[methodname]`selectItems(String...)`, [methodname]`deselectItems(String...)`, [methodname]`deselectAll()`, [methodname]`selectItemContaining(String)`, [methodname]`selectItemsContaining(String...)`#
 
 | [classname]`DatePicker`, [classname]`TimePicker`
 | [methodname]`setValue(value)`, [since:com.vaadin:vaadin@V25.3]#[methodname]`clear()`, [methodname]`clickClearButton()`, [methodname]`isValid()`#
@@ -91,6 +94,12 @@ The following table shows frequently used testers and their key methods:
 
 | [since:com.vaadin:vaadin@V25.3]#[classname]`TreeGrid`#
 | [classname]`TreeGridTester`: [methodname]`expand(int)`, [methodname]`collapse(int)`, [methodname]`isExpanded(int)`, [methodname]`hasChildren(int)`, plus everything [classname]`GridTester` offers
+
+| [classname]`Tabs`
+| [classname]`TabsTester`: [methodname]`select(String)`, [methodname]`select(int)`, [methodname]`isSelected(String)`, [methodname]`getTab(String)`, [since:com.vaadin:vaadin@V25.4]#[methodname]`getTabLabels()`, [methodname]`getSelectedTabLabel()`#
+
+| [classname]`TabSheet`
+| [classname]`TabSheetTester`: [methodname]`select(String)`, [methodname]`select(int)`, [methodname]`isSelected(String)`, [methodname]`getTabContent(String)`, [since:com.vaadin:vaadin@V25.4]#[methodname]`getTabLabels()`, [methodname]`getSelectedTabLabel()`#
 
 | [classname]`Notification`
 | [methodname]`getText()`
@@ -190,6 +199,45 @@ window.test(categorySelect).selectItem("Meals & Entertainment");
 ====
 
 
+[role="since:com.vaadin:vaadin@V25.4"]
+=== Selecting Combo Box Items by Partial Text
+
+[methodname]`selectItemContaining()` on [classname]`ComboBoxTester` and [classname]`MultiSelectComboBoxTester` selects an item by part of its text, the way a user types into the field and picks the remaining suggestion. The tester applies the text as the filter, so the component's own filtering decides what matches. By default, that's a case-insensitive match anywhere in the item label. A custom item filter or the filter of a data provider applies the same way.
+
+Exactly one item has to match. When no item or more than one item matches, the method throws an [classname]`IllegalArgumentException` and leaves the selection unchanged. This holds even when the text is the full label of one of the matching items. To select an item by its exact label, use [methodname]`selectItem()` instead.
+
+[source,java]
+----
+// Items: "Berlin", "Bern", "Bernau", "Helsinki"
+window.test(city).selectItemContaining("hel");    // Selects "Helsinki"
+window.test(city).selectItemContaining("bernau"); // Selects "Bernau"
+window.test(city).selectItemContaining("bern");   // Throws: "Bern" and "Bernau" match
+----
+
+After the selection, the filter is cleared, as in the browser. On a [classname]`MultiSelectComboBox` with `keepFilter` enabled, the filter stays at the text.
+
+
+[role="since:com.vaadin:vaadin@V25.4"]
+=== Selecting Items in a Multi-Select Combo Box
+
+[classname]`MultiSelectComboBoxTester` adds items to the selection and removes them from it, as checking and unchecking items in the overlay does. Items that are already selected stay selected, and deselecting an item keeps the others selected:
+
+[source,java]
+----
+// Items: "Berlin", "Bern", "Helsinki", "Turku"
+window.test(cities).selectItems("Berlin", "Turku"); // Berlin, Turku
+window.test(cities).selectItemsContaining("hel");   // Berlin, Turku, Helsinki
+window.test(cities).deselectItems("Berlin");        // Turku, Helsinki
+window.test(cities).deselectAll();                  // Empty
+----
+
+[methodname]`selectItems()` matches exact labels against the current suggestions, so a filter set with [methodname]`setFilter()` applies. [methodname]`deselectItems()` matches exact labels against the selection, so it also removes an item that the filter hides. Both throw an [classname]`IllegalArgumentException` when a label matches none of these items, and then leave the selection unchanged.
+
+[methodname]`selectItemContaining()` adds the one item that a partial text matches. [methodname]`selectItemsContaining()` adds every item that each of the given texts matches, and throws only when a text matches no item.
+
+The [methodname]`selectItem(String...)` method of [classname]`MultiSelectComboBoxTester` replaces the whole selection and is deprecated. To replace the selection, call [methodname]`deselectAll()` and then [methodname]`selectItems()`.
+
+
 [role="since:com.vaadin:vaadin@V25.3"]
 === Slot-Scoped Finders
 
@@ -255,7 +303,7 @@ window.test(name).clickClearButton(); // Requires a visible clear button
 
 A field can legitimately end up invalid once emptied, a required field for instance, so [methodname]`clear()` never refuses.
 
-Selection components use their own wording for the same action: [methodname]`deselectItem()` on [classname]`RadioButtonGroupTester`, [methodname]`clearSelection()` on [classname]`MultiSelectListBoxTester`, and [methodname]`deselectAll()` on [classname]`GridTester`. On [classname]`ComboBoxTester`, [methodname]`selectItem(null)` clears the selection without a clear button.
+Selection components use their own wording for the same action: [methodname]`deselectItem()` on [classname]`RadioButtonGroupTester`, [methodname]`clearSelection()` on [classname]`MultiSelectListBoxTester`, [methodname]`deselectAll()` on [classname]`GridTester`, and [since:com.vaadin:vaadin@V25.4]#[methodname]`deselectAll()` on [classname]`MultiSelectComboBoxTester`#. On [classname]`ComboBoxTester`, [methodname]`selectItem(null)` clears the selection without a clear button.
 
 
 [role="since:com.vaadin:vaadin@V25.3"]
