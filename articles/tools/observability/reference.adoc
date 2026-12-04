@@ -65,9 +65,6 @@ See <<#nodes-not-bytes,Nodes, Not Bytes>>.
 |`vaadin.observability.database=true`, with the Spring Boot starter.
 See <<#database-monitoring,Database Monitoring>>.
 
-|`vaadin.client.render.duration`
-|Flow's `requestTiming` deployment setting, which is on by default only outside production mode.
-
 |The `_bucket` series of a timer
 |Histogram buckets enabled for that timer.
 See <<integrations#percentiles,Percentiles and Histogram Buckets>>.
@@ -438,13 +435,12 @@ All tabs of a session share that budget.
 
 |`vaadin.client.request.duration`
 |Timer
-|One UIDL request as the browser saw it, from the moment the request was queued to the last byte of the response.
+|One UIDL request as the browser saw it, from sending the request to the arrival of its response.
 The browser's side of `vaadin.request.duration`; see <<#client-interaction-timing,Interaction Timing From the Browser>>.
 
 |`vaadin.client.render.duration`
 |Timer
-|How long Flow's client spent applying one UIDL response to the page.
-Recorded only when Flow's `requestTiming` deployment setting is on, which is the default outside production mode.
+|How long Flow's client spent applying one message from the server to the page.
 
 |`vaadin.client.web_vitals.lcp`
 |Timer
@@ -499,7 +495,7 @@ When a user says a click took a second and `vaadin.request.duration` says the se
 Two of the client meters make that remainder readable, with no configuration beyond `vaadin.observability.client`.
 
 `vaadin.client.request.duration` is the same round trip as `vaadin.request.duration`, measured at the browser's end.
-It's read off the Resource Timing entry every UIDL `POST` leaves behind, so it needs nothing from Flow and works in production.
+It runs from sending the request to the arrival of its response, so time that the request waits in the browser before it's sent isn't included. A request that's sent again, after a timeout or a reconnect, is timed from the attempt that was answered.
 Subtract the server's figure for the same route, and what's left is the network:
 
 [source,text]
@@ -513,17 +509,16 @@ Subtract the server's figure for the same route, and what's left is the network:
 
 `vaadin.client.render.duration` is the third segment, after the network and the server: how long Flow's client spent applying the response to the page.
 A response that arrives in fifty milliseconds and takes four hundred to render is a browser problem -- typically a heavy component tree or an expensive renderer -- and neither of the other two timers can show it.
-The figure is Flow's own, published through [methodname]`getProfilingData()` on each client only when Flow's `requestTiming` deployment setting is on.
-That's the default outside production mode; in production, set `vaadin.requestTiming=true` to record this meter.
-Without it the meter is absent rather than zero.
+It includes loading the resources that the message brings with it.
+Only messages that were applied are timed: a message that the client discarded or failed to apply isn't.
 
 Four things are worth knowing about both:
 
-Only UIDL requests are timed:: Heartbeats, push, and static resources aren't interactions and are left out.
-The collector's own request that carries the samples to the server is left out too, so the kit doesn't report itself.
+Both work everywhere:: The meters are timed from the events that Flow's client sends for its requests and messages, so they're recorded in production mode, and over every transport, including [annotationname]`@Push(transport = WEBSOCKET)`.
+A message that the server pushes on its own has no request, so it's timed only by the render meter.
 
-The request meter needs the default transport:: It's read from Resource Timing, which sees HTTP requests.
-With [annotationname]`@Push(transport = WEBSOCKET)` the UIDL rides the websocket and leaves no entry, so only the render meter is recorded.
+Only interactions are timed:: Heartbeats and static resources aren't timed.
+The collector's own request that carries the samples to the server is left out too, so the kit doesn't report itself.
 
 Bootstrap isn't an interaction:: The first UIDL response, which builds the page, is covered by `vaadin.client.bootstrap.duration` and excluded here.
 
