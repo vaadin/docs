@@ -507,6 +507,63 @@ grid.addColumn(LitRenderer.<Person> of(
     }));
 ----
 
+
+[[declaring-lit-templates]]
+[role="since:com.vaadin:vaadin@V25.4"]
+==== Declaring Lit Templates
+
+A template passed to [methodname]`LitRenderer.of()` as a string is sent to the browser, which compiles it into JavaScript. A <<{articles}/flow/security/protections/content-security-policy#built-in-strict-csp,strict Content Security Policy>> blocks that. To avoid it, declare the template in Java instead, as a method that returns [classname]`CompiledLitTemplate` in an interface that extends [interfacename]`JsSnippets` and is annotated with [annotationname]`@JsDefinition`. The build puts the template into the frontend bundle, and the browser runs it from there. See <<{articles}/flow/component-internals/element-api/calling-javascript#declaring-snippets,Declaring Snippets>> for how such interfaces work.
+
+The expression of the method is the body of a function that returns the template. Write the markup between backticks after `html`, the tag of a Lit template. The arguments of the Java method are available in the template as `$0`, `$1`, and so on. They're sent to the browser once, when the renderer is set up, so they're the same for every item. Values that differ by item go into properties, as with a string template:
+
+[source,java]
+----
+@JsDefinition
+public interface PersonTemplates extends JsSnippets {
+
+    @JsExpression("return html`<b title=${$0}>${item.name}</b>`;")
+    CompiledLitTemplate name(String title);
+}
+----
+
+Get an implementation of the interface from [methodname]`JsSnippets.of()`, and pass the template that its method returns to [methodname]`LitRenderer.of()`. The rest of the renderer is set up the same way as for a string template:
+
+[source,java]
+----
+private static final PersonTemplates TEMPLATES = JsSnippets.of(PersonTemplates.class);
+
+grid.addColumn(LitRenderer.<Person> of(TEMPLATES.name("Name of the person"))
+        .withProperty("name", Person::getName))
+        .setHeader("Name");
+----
+
+The function gets the same values as a string template, as parameters: `item`, `index`, `model`, `itemKey`, `root`, and the `live` directive of Lit. One thing is different: the functions added with [methodname]`withFunction()` are members of `functions`. The template of <<#handling-events-in-lit-renderers,Handling Events in Lit Renderers>> calls `${handleUpdate}`. Declared, it calls `${functions.handleUpdate}`:
+
+[source,java]
+----
+@JsDefinition
+public interface ActionTemplates extends JsSnippets {
+
+    @JsExpression("""
+            return html`
+                <button @click="${functions.handleUpdate}">Update</button>
+                <button @click="${functions.handleRemove}">Remove</button>`;
+            """)
+    CompiledLitTemplate actions();
+}
+----
+
+[source,java]
+----
+grid.addColumn(LitRenderer.<Person> of(JsSnippets.of(ActionTemplates.class).actions())
+        .withFunction("handleUpdate", this::update)
+        .withFunction("handleRemove", this::remove))
+        .setHeader("Actions");
+----
+
+See [classname]`CompiledLitTemplate` in the API documentation for all the values that the function gets.
+
+
 ++++
 <style>
 /* Try to minimize the amount of layout shifting when examples get imported and rendered */
