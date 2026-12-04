@@ -46,11 +46,20 @@ The `vaadin-spring` artifact no longer brings in Spring MVC, Spring WebSocket, a
 Spring Framework versions::
 The `vaadin-bom` no longer manages the versions of Spring Framework, Micrometer, and Tomcat. Spring Boot applications get them from Spring Boot. A Spring application without Spring Boot has to manage them itself, for example by importing the `spring-framework-bom`.
 
+JNA::
+The `vaadin-bom` no longer manages the versions of the JNA artifacts, `net.java.dev.jna:jna` and `net.java.dev.jna:jna-platform`. An application that uses JNA gets the version from its other dependencies. Declare the version yourself if you need a specific one.
+
+Quarkus::
+The Vaadin Quarkus extension needs Quarkus 3.40.2 or later. Update the `quarkus.platform.version` property, and follow the Quarkus migration guides for the versions between, or run `quarkus update`. Native image builds no longer need Jackson 2 as a workaround, so remove it if you added it for that reason. See <<{articles}/compatibility#, Supported Technologies>>.
+
 Jandex indexes::
 Every Vaadin artifact contains its own Jandex index. The `flow-jandex` artifact is removed, so remove any dependency on it. The `vaadin-jandex` and `vaadin-core-jandex` artifacts are deprecated. See <<{articles}/flow/integrations/quarkus#, Quarkus>>.
 
 `gentyref`::
 The `flow-server` artifact no longer depends on `com.vaadin.external:gentyref`. If your code uses the `com.googlecode.gentyref` classes, declare the dependency yourself.
+
+Exotic npm package versions::
+An npm package version that is neither a registry version nor a local path, such as a tarball URL, a git repository, or a `github:` shorthand, is exotic. An [annotationname]`@NpmPackage` with an exotic version, for example in an add-on, fails the build unless you set the `npm.allowExoticVersions` property to `true`. An exotic version in a versions file is ignored with a warning. Versions written directly in [filename]`package.json` aren't affected. See <<{articles}/flow/configuration/development-mode/npm-pnpm-bun#exotic-package-versions, Exotic Package Versions>>.
 
 [annotationname]`@JsModule` with a runtime URL::
 On a component or the application shell, a [annotationname]`@JsModule` value with a runtime URL, such as one with a leading `/`, `context://`, or `https://`, is no longer bundled. It's loaded at runtime instead. To keep bundling a file in the [filename]`frontend` directory, use a relative value, such as `./foo.js`. See <<{articles}/flow/advanced/loading-resources#using-annotations, Using Annotations>>.
@@ -69,6 +78,17 @@ For the same reason, the new [methodname]`Button(String, DownloadHandler, Downlo
 Custom handlers for web components and translations::
 [classname]`WebComponentProvider` and [classname]`TranslationFileRequestHandler` implement [interfacename]`SessionlessRequestHandler` instead of extending [classname]`SynchronizedRequestHandler`, so they run without a session. A subclass that overrides [methodname]`synchronizedHandleRequest()` or [methodname]`canHandleRequest()` has to override [methodname]`handleRequest(VaadinRequest, VaadinResponse)` instead, which has no session parameter. See <<{articles}/flow/advanced/service-init-listener#, Service Init Listener>>.
 
+Nullability annotations on [classname]`Element`::
+[classname]`Element` is annotated with JSpecify. The results of [methodname]`getAttribute()`, [methodname]`getParent()`, [methodname]`getProperty(String)`, [methodname]`getProperty(String, String)`, [methodname]`getPropertyRaw()`, and [methodname]`getPropertyBean()` are `@Nullable`. Kotlin treats these annotations as strict, so Kotlin code that uses these results as non-null, such as `element.parent.tag`, no longer compiles and has to handle `null`. Null checkers, such as NullAway, can report new warnings. Java code compiles and runs as before.
+
+Text of [classname]`Element`::
+[methodname]`Element.getText()` and [methodname]`getTextRecursively()` include the text of HTML set through the `innerHTML` property, for example by an [classname]`Html` component, instead of ignoring it. Code that relied on an empty result gets the text instead. See <<{articles}/flow/component-internals/element-api/properties-attributes#, Properties & Attributes>>.
+
+Downloads from an [classname]`Anchor`::
+With `setDownload(false)` or `AttachmentType.INLINE`, a built-in download handler is served inline, so the browser shows the content instead of saving it. Before, the file was saved even without the `download` attribute. Content served inline is rendered on the application's origin. If such an anchor serves files uploaded by users, or other content you don't control, use `setDownload(true)` so that HTML or SVG files aren't rendered. See <<{articles}/flow/advanced/downloads#download-a-file-from-file-system, Download a File from File System>>.
++
+The anchor keeps the choice made with [methodname]`setDownload()` or an [classname]`AttachmentType` when you set the handler afterwards with [methodname]`setHref()`, and when you replace the handler. A handler that calls [methodname]`DownloadEvent.attachment()` or [methodname]`inline()` itself keeps its own choice. Setting a handler no longer calls an override of [methodname]`setDownload()`.
+
 
 == React Views and Browser-Callable Services
 
@@ -86,6 +106,9 @@ Generated form models, such as `PersonModel`, are constants built with `@vaadin/
 
 `@index` views::
 A view in an [filename]`@index.tsx` file can't set the `route` property of its view configuration. The build fails if it does. Rename the file, or move it to a directory that matches the route. See <<{articles}/flow/react-views/routing#view-configuration, View Configuration>>.
+
+Libraries no longer included::
+The `hilla-endpoint` and `hilla-typescript-generator` artifacts no longer bring in Swagger, Jackson 2, the Jackson YAML data format, Apache Commons IO, Guava, JavaParser, and `gentyref`. If your code uses any of these libraries, declare the dependency yourself. The [methodname]`ExplicitNullableTypeChecker.isRequired()` overload that takes JavaParser annotation expressions is removed.
 
 
 == Components
@@ -127,6 +150,8 @@ Update the imports and the type references in your code. The packages and the me
 
 [methodname]`withTools()` is deprecated, both on the orchestrator builder and after [methodname]`reconnect()`. [methodname]`LlmProvider.LlmRequest.tools()`, which passes the tool objects to the provider, is deprecated as well. They still work. Register the tool objects with the AI framework instead. For Spring AI, call [methodname]`defaultTools()` on the builder of the [classname]`ChatClient` that you pass to [classname]`SpringAiLlmProvider`. For LangChain4j, call [methodname]`tools()` in the customizer of [classname]`LangChain4jLlmProvider`. See <<{articles}/flow/ai-support/tool-calling#tool-calling, Tool Calling>>.
 
+The providers no longer limit tool calls themselves. Each AI framework applies its own limit. [methodname]`setMaxCallsPerTool()`, [methodname]`setMaxTotalToolCalls()`, and their getters are removed from [classname]`LangChain4jLlmProvider`, and the [classname]`ToolCallLimitExceededException` class is removed. With LangChain4j, the limit counts tool-calling round trips, and you can change it in the <<{articles}/flow/ai-support/llm-providers#langchain4j-customizer, AI service customizer>>. A turn that reaches it fails with an exception from LangChain4j. With Spring AI, a turn that reaches the limit no longer fails. It completes with Spring AI's message about the limit as the response. See <<{articles}/flow/ai-support/listeners#, Request & Response Listeners>> for how to detect it.
+
 
 == Observability Kit
 
@@ -146,6 +171,10 @@ Applications that use the Observability Kit Spring Boot starter need no changes.
 * Tester methods that read a component, such as [methodname]`getText()`, and the testers of Popover and Notification fail with an [classname]`IllegalStateException` for a component inside a parent that isn't visible. Make the parent visible first, or don't read the component. See <<{articles}/flow/testing/browserless/component-testers#usability-checks,Usability Checks>>.
 * A [classname]`Text` component counts as visible when its parents are, also when it's blank. Component queries, such as `find(Text.class)`, return blank [classname]`Text` components. A [classname]`Text` inside a disabled container isn't usable, but [methodname]`getText()` still reads it.
 * In TestBench, [methodname]`SelectElement.getItems()`, [methodname]`getItemsStream()`, and [methodname]`getSelectedOptionItem()` no longer open the popup. Call [methodname]`openPopup()` before clicking a returned item.
+* A browserless test sends the pending JavaScript to a simulated client at every component lookup, round trip, navigation, and tester action, the way a server response sends it. Tests that check the queue with [methodname]`UIInternals.containsPendingJavascript()` find it empty. A test that takes the queue itself with [methodname]`dumpPendingJavaScriptInvocations()` makes the next component lookup, round trip, or tester action fail with an [classname]`IllegalStateException`. Use [classname]`ExecutedJavaScript.capture()` to check the JavaScript that the server sent.
+* [methodname]`roundTrip()`, looking up a component, and tester actions that make a round trip run the queued signal effects, after the [methodname]`UI.access()` tasks. Assertions that expected the old state after such a step see the new state. [methodname]`runPendingSignalsTasks(timeout)` is still needed to wait for background work that hasn't queued its tasks yet. See <<{articles}/flow/testing/browserless/testing-signals#background-threads, Updates from Background Threads>>.
+* In multi-user tests, a user's session is locked only while one of that user's windows is active. Changing another user's components directly fails. Call [methodname]`activate()` on one of that user's windows first, or use the DSL methods of that window, which activate it. See <<{articles}/flow/testing/browserless/multi-user#pitfalls-and-guarantees, Pitfalls and Guarantees>>. A [methodname]`UI.access()` command for another user's UI runs at once. The deprecated `withSessionLockIsolation(false)` builder setting restores the old behavior temporarily.
+* Accessing a session or UI without holding its lock fails with an [classname]`IllegalStateException` in every browserless test, also when assertions are disabled.
 
 See <<index#browserless-testing-upload-testers, Upload Testers>> for examples and details.
 
@@ -153,6 +182,8 @@ See <<index#browserless-testing-upload-testers, Upload Testers>> for examples an
 == Deprecations to Address Before Vaadin 26
 
 Deprecated APIs still work in Vaadin 25.4, but most of them are removed in Vaadin 26. Replacing them now makes the next upgrade easier.
+
+Vaadin 25.4 also deprecates the APIs that send JavaScript to the browser as a string, such as [methodname]`executeJs(String, Object...)` and [methodname]`JsFunction.of()`, because a strict Content Security Policy blocks such JavaScript. Unlike most deprecated APIs, they aren't deprecated for removal. To find and replace them, see <<{articles}/building-apps/security/strict-content-security-policy#, Migrate to a Strict Content Security Policy>>.
 
 [cols="1,1",options=header]
 |===
@@ -164,6 +195,21 @@ Deprecated APIs still work in Vaadin 25.4, but most of them are removed in Vaadi
 | [methodname]`Page.addJsModule()`
 | [methodname]`Page.addJavaScript(url, LoadMode, JavaScript.Type.MODULE)`
 
+| [methodname]`Element.executeJs(String, Object...)` and [methodname]`Page.executeJs(String, Object...)`
+| A method of a [interfacename]`JsInvokers` interface, called through [methodname]`executeJs(Class)`. See <<{articles}/flow/component-internals/element-api/calling-javascript#declaring-javascript, Declaring JavaScript in Java>>.
+
+| [methodname]`JsFunction.of()`
+| A method that returns [classname]`JsFunction` in a [interfacename]`JsSnippets` interface. See <<{articles}/flow/component-internals/element-api/calling-javascript#declaring-snippets, Declaring Snippets>>.
+
+| [methodname]`Element.addJsInitializer(String, Object...)`
+| [methodname]`addJsInitializer(JsFunction)` with a [classname]`JsFunction` declared in a [interfacename]`JsSnippets` interface.
+
+| [methodname]`Page.addDynamicImport(String)`
+| [methodname]`addDynamicImport(JsFunction)` with a [classname]`JsFunction` declared in a [interfacename]`JsSnippets` interface. See <<{articles}/flow/advanced/loading-resources#dynamic-imports, Dynamic Imports>>.
+
+| [methodname]`DomListenerRegistration.setFilter(String)`
+| [methodname]`setFilterByProperty()` for a property path, such as `event.key?.length`, or [methodname]`setFilterExpression()` with a declared [classname]`DomEventFilter`. See <<{articles}/flow/component-internals/element-api/event-listener#declaring-a-filter, Declaring a Filter>>.
+
 | [methodname]`DomListenerRegistration.addEventData(String)` and [methodname]`addEventDataElement(String)`
 | [methodname]`addEventDataPath()` and [methodname]`addEventDataElementPath()` for property paths, or the overloads that take a [classname]`DomEventData` for other expressions.
 
@@ -172,6 +218,15 @@ Deprecated APIs still work in Vaadin 25.4, but most of them are removed in Vaadi
 
 | The [classname]`NavigationContext` constructor that takes a `navigating` flag
 | The constructor that takes a [classname]`NavigationContext.Phase`.
+
+| [methodname]`JsFunction.getBody()` and [methodname]`getArgumentNames()`
+| None. The body and the argument names are the ones passed to [methodname]`JsFunction.of()` and [methodname]`withArguments()`.
+
+| [methodname]`AbstractDownloadHandler.inline()` and [methodname]`isInline()`
+| Let the place where the handler is used decide. For an [classname]`Anchor`, use `setDownload(false)` or `AttachmentType.INLINE`. Components that show content, such as [classname]`Image` and [classname]`IFrame`, already serve it inline.
+
+| [methodname]`DownloadEvent.setFileName()`
+| [methodname]`DownloadEvent.attachment()`, or [methodname]`fileName()` to let the place where the handler is used decide whether the content is saved or shown.
 
 | [methodname]`VaadinService.reinitializeSession()`
 | [methodname]`HttpServletRequest.changeSessionId()`
@@ -202,6 +257,9 @@ Deprecated APIs still work in Vaadin 25.4, but most of them are removed in Vaadi
 
 | The `renderer` property of the React Select, and the [classname]`SelectReactRendererProps` type
 | The `items` property, or a [classname]`SelectListBox` child.
+
+| [methodname]`createEmptyValue()` of form models
+| The `$defaultValue` property.
 
 | The `vaadin-jandex` and `vaadin-core-jandex` artifacts
 | None. Remove the dependency.

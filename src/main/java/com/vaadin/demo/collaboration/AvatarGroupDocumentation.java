@@ -49,7 +49,7 @@ public class AvatarGroupDocumentation extends VerticalLayout {
                 try {
                     String url = "https://i.pravatar.cc/40?u="
                             + userInfo.getId();
-                    event.setFileName("avatar_" + userInfo.getId() + ".jpg");
+                    event.fileName("avatar_" + userInfo.getId() + ".jpg");
                     event.setContentType("image/jpeg");
                     try (InputStream in = new URL(url).openStream()) {
                         in.transferTo(event.getOutputStream());
