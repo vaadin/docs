@@ -118,11 +118,17 @@ Use the models that Vaadin generates for the Java types of browser-callable serv
 ----
 import m, { NotBlank, NumberModel, StringModel } from '@vaadin/hilla-models';
 
+interface Contact {
+  name: string;
+  age?: number;
+}
+
 const ContactModel = m
   .object<Contact>('Contact')
   .property('name', m.constrained(StringModel, NotBlank()))
   .property('age', m.optional(NumberModel))
   .build();
+type ContactModel = typeof ContactModel;
 ----
 
 These functions create models:
@@ -131,11 +137,11 @@ These functions create models:
 |===
 | Function | Creates
 
-| `m.object(name)`
-| The model of an object. Add its properties with [methodname]`property()`, and finish it with [methodname]`build()`.
+| `m.object<T>(name)`
+| The model of an object of type `T`. The type is needed, since [methodname]`property()` accepts only the keys of `T`. Add its properties with [methodname]`property()`, and finish it with [methodname]`build()`.
 
 | `m.extend(base)`
-| The model of an object that has the properties of the base model, such as a generated one, and the ones that you add. Name it with [methodname]`object()`, add properties with [methodname]`property()`, and finish it with [methodname]`build()`. [since:com.vaadin:vaadin@V25.4]#The base can also be a function that returns the model#, see below.
+| The model of an object that has the properties of the base model, such as a generated one, and the ones that you add. Name it with [methodname]`object<T>()`, with the type that includes the added properties, add properties with [methodname]`property()`, and finish it with [methodname]`build()`. [since:com.vaadin:vaadin@V25.4]#The base can also be a function that returns the model#, see below.
 
 | `m.enum(enumObject, name)`
 | The model of a TypeScript enum.
@@ -175,9 +181,9 @@ A model that refers to a model that isn't built yet uses one of these:
 The model of the object that's being built, for a property that holds a value of the same type, such as `m.optional(m.self)`.
 
 [since:com.vaadin:vaadin@V25.4]#`m.lazy(() => model)`#::
-A model that's read only when the property is first used. Generated models use it when they refer to each other, since their modules then import each other. In TypeScript, give the function a return type, because the types of models in a cycle can't be inferred from each other.
+A model that's read only when the property is first used. Generated models use it when the models refer back to each other, directly or through other models, since their modules then import each other. In TypeScript, give the function a return type, because the types of models in a cycle can't be inferred from each other.
 +
 Every cycle of models has to pass through a property that doesn't read the model it refers to for its default value: an optional property, an array, or a record. A required object property reads the default value of its model, so a cycle of required properties never ends.
 
 [since:com.vaadin:vaadin@V25.4]#`m.extend(() => base)`#::
-Extends a base model that's read only when the extending model is first used. Generated models use it when the module of the base model imports the module of the extending model.
+Extends a base model that's read only when the extending model is first used. Generated models use it when the base model refers back to the extending model, directly or through other models.
