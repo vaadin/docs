@@ -92,9 +92,11 @@ automatic review. To request a review, use one of these:
   branch has the Code Review workflow, as `main` does. The release branches
   don't have it.
 
-Only users with write access can start a review. A pull request from a fork
-gets no review. The findings are suggestions.
-The author decides which of them to address.
+Only users with write access can start a review. The one exception is the
+`totally-not-ai[bot]` app, which can request a review from `vaadin-review-bot`:
+an app is not a repository collaborator, so the permission check would always
+reject it. A pull request from a fork gets no review. The findings are
+suggestions. The author decides which of them to address.
 
 ## Previewing
 
