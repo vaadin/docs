@@ -310,9 +310,20 @@ A production build scans for `Routes` and lazy loads the components used in the 
 
 With the pre-compiled production bundle, all components are eager loaded apart from the heavy components `Map`, `Charts`, `Spreadsheet` and `RichTextEditor`.
 
-.Loading Classes Reached Through Reflection
+[[classes-the-build-doesnt-reach]]
+.Classes the Build Doesn't Reach
 [NOTE]
-A class that's only reached through reflection, and not through code the production build can follow, should be named with [annotationname]`@Uses` on a class the build does reach, such as a `Route`, so that it's collected.
+====
+The production build follows the class references in the bytecode, starting from the routes, and collects the components that it finds. It doesn't know which class implements an interface at runtime. A class isn't collected when it's only reached in one of these ways:
+
+- Through reflection, for example with `Class.forName()`
+- As the implementation of an interface or a superclass that the reached code refers to, such as a Spring bean or a factory that's injected through its interface
+- From configuration, for example a class name read from a property
+
+Name such a class with [annotationname]`@Uses` on a class that the build does reach, such as the `Route` or layout that shows it, so that it's collected.
+
+The pre-compiled production bundle contains all components, so a missing class doesn't show while the application uses it. It shows once the build creates an application bundle, for example after adding an [annotationname]`@JsModule` or an npm package. The component then doesn't render in production mode, and the server logs an error that names the component class and the file that the bundle is missing. To check that every component is collected, create a production build with `-Dvaadin.force.production.build=true`.
+====
 
 [annotationname]`@Uses` accepts any class, not only a component. For a component or an interface named this way, its own [annotationname]`@StyleSheet`, [annotationname]`@JavaScript` and other dependencies are loaded at runtime together with the class that uses it, the same way as those of an interface it implements. For any other class, only its [annotationname]`@JsModule`, [annotationname]`@CssImport` and bundled [annotationname]`@JavaScript` values are bundled into the production build, and nothing of it is loaded at runtime.
 
@@ -333,6 +344,32 @@ public class MyView extends Div {
         } catch (ClassNotFoundException e) {
             // handle exception
         }
+    }
+}
+----
+
+The same applies to a component that a route receives through an interface. The route refers only to the interface, so the build doesn't collect the components that the implementation creates:
+
+.Component Reached Through an Interface
+[source,java]
+----
+public interface Part {
+    Component create();
+}
+
+@SpringComponent
+public class ComboPart implements Part {
+    @Override
+    public Component create() {
+        return new ComboBox<String>("Version");
+    }
+}
+
+@Route("")
+@Uses(ComboBox.class)
+public class MainView extends Div {
+    public MainView(Part part) {
+        add(part.create());
     }
 }
 ----
