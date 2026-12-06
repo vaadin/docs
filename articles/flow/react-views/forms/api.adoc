@@ -112,24 +112,7 @@ The `$defaultValue` symbol from `@vaadin/hilla-models` gives the default value o
 [[building-models]]
 === Building Models
 
-Use the models that Vaadin generates for the Java types of browser-callable services. They're built with the functions of `m`, the default export of `@vaadin/hilla-models`, and this section describes those functions so that you can read the generated code. Building a model by hand is rarely needed, for example to add properties to a generated model, or for a form whose type no browser-callable service uses:
-
-[source,typescript]
-----
-import m, { NotBlank, NumberModel, StringModel } from '@vaadin/hilla-models';
-
-interface Contact {
-  name: string;
-  age?: number;
-}
-
-const ContactModel = m
-  .object<Contact>('Contact')
-  .property('name', m.constrained(StringModel, NotBlank()))
-  .property('age', m.optional(NumberModel))
-  .build();
-type ContactModel = typeof ContactModel;
-----
+Use the models that Vaadin generates for the Java types of browser-callable services. Don't build models by hand: the functions of `m`, the default export of `@vaadin/hilla-models`, are there for the code that Vaadin generates from Java classes. This section describes them so that you can read the generated code. To change a model, change the Java class that it's generated from.
 
 The package also exports the models that these functions build on:
 
@@ -157,10 +140,10 @@ These functions create models:
 | Function | Creates
 
 | `m.object<T>(name)`
-| The model of an object of type `T`. The type is needed, since [methodname]`property()` accepts only the keys of `T`. Add a property for each property of `T` with [methodname]`property()`, and finish it with [methodname]`build()`. You can leave out optional properties of `T`, but [methodname]`build()` doesn't compile until you add every required one.
+| The model of an object of type `T`, with a [methodname]`property()` call for each property of `T`, finished with [methodname]`build()`.
 
 | `m.extend(base)`
-| The model of an object that has the properties of the base model, such as a generated one, and the ones that you add. Name it with [methodname]`object<T>()`, with the type that includes the added properties, add properties with [methodname]`property()`, and finish it with [methodname]`build()`. As with [methodname]`m.object()`, [methodname]`build()` doesn't compile until you add every required property that the base model doesn't have. [since:com.vaadin:vaadin@V25.4]#The base can also be a function that returns the model#, see below.
+| The model of a Java subclass: the properties of the base model, which is the model of the superclass, and the ones that the subclass adds. It's named with [methodname]`object<T>()` and finished with [methodname]`build()`. [since:com.vaadin:vaadin@V25.4]#The base can also be a function that returns the model#, see below.
 
 | `m.enum(enumObject, name)`
 | The model of a TypeScript enum.
@@ -171,26 +154,6 @@ These functions create models:
 | `m.union(...models)`
 | A model that accepts the values of any of the given models. Generated models use it to combine the `m.literal()` models of a class's own subtype name and the names of its named subtypes, such as `m.union(m.literal('email'), m.literal('html-email'))`.
 |===
-
-For example, this adds a property to the generated model of a `Person`:
-
-[source,typescript]
-----
-import m, { StringModel } from '@vaadin/hilla-models';
-import type Person from 'Frontend/generated/com/example/application/Person';
-import PersonModel from 'Frontend/generated/com/example/application/PersonModel';
-
-interface Employee extends Person {
-  nickname: string;
-}
-
-const EmployeeModel = m
-  .extend(PersonModel)
-  .object<Employee>('Employee')
-  .property('nickname', StringModel)
-  .build();
-type EmployeeModel = typeof EmployeeModel;
-----
 
 These functions derive a model from another one:
 
@@ -224,7 +187,7 @@ A model that refers to a model that isn't built yet uses one of these:
 | The model of the object that's being built, for a property that holds a value of the same type, such as `m.optional(m.self)`.
 
 | [since:com.vaadin:vaadin@V25.4]#`m.lazy(() => model)`#
-| A model that's read only when the property is first used. Generated models use it when the models refer back to each other, directly or through other models, since their modules then import each other. In TypeScript, give the function a return type, because the types of models in a cycle can't be inferred from each other. Generated models use [classname]`ObjectModel` with the object type, as in `m.lazy((): ObjectModel<Person> => PersonModel)`.
+| A model that's read only when the property is first used. Generated models use it when the models refer back to each other, directly or through other models, since their modules then import each other. The function has a return type, because the types of models in a cycle can't be inferred from each other. It's [classname]`ObjectModel` with the object type, as in `m.lazy((): ObjectModel<Person> => PersonModel)`.
 
 | [since:com.vaadin:vaadin@V25.4]#`m.extend(() => base)`#
 | Extends a base model that's read only when the extending model is first used. Generated models use it when the base model refers back to the extending model, directly or through other models.
