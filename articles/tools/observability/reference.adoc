@@ -65,9 +65,6 @@ See <<#nodes-not-bytes,Nodes, Not Bytes>>.
 |`vaadin.observability.database=true`, with the Spring Boot starter.
 See <<#database-monitoring,Database Monitoring>>.
 
-|`vaadin.client.render.duration`
-|Flow's `requestTiming` deployment setting, which is on by default only outside production mode.
-
 |The `_bucket` series of a timer
 |Histogram buckets enabled for that timer.
 See <<integrations#percentiles,Percentiles and Histogram Buckets>>.
@@ -304,6 +301,7 @@ The types differ so much in what they do that a single average across all of the
 |`uidl`
 |A UI interaction: the request the client sends for a click, a poll, or a navigation.
 The one type broken down further, by the `vaadin.interaction` tag.
+With [annotationname]`@Push(transport = WEBSOCKET)`, these requests travel over the push connection, so they're tagged `push` instead and lose that breakdown.
 
 |`bootstrap`
 |A page load: the [filename]`index.html` request, the `init` request the client engine follows it with to have the UI created, and the bootstrap of an embedded web component.
@@ -438,13 +436,12 @@ All tabs of a session share that budget.
 
 |`vaadin.client.request.duration`
 |Timer
-|One UIDL request as the browser saw it, from the moment the request was queued to the last byte of the response.
+|One request from the client to the server as the browser saw it, on any transport, from sending the request until its response has arrived and been parsed.
 The browser's side of `vaadin.request.duration`; see <<#client-interaction-timing,Interaction Timing From the Browser>>.
 
 |`vaadin.client.render.duration`
 |Timer
-|How long Flow's client spent applying one UIDL response to the page.
-Recorded only when Flow's `requestTiming` deployment setting is on, which is the default outside production mode.
+|How long Flow's client spent applying one message from the server to the page; see <<#client-interaction-timing,Interaction Timing From the Browser>>.
 
 |`vaadin.client.web_vitals.lcp`
 |Timer
@@ -496,11 +493,13 @@ Only the meters in the table above are accepted; a sample under any other name i
 === Interaction Timing From the Browser
 
 When a user says a click took a second and `vaadin.request.duration` says the server took forty milliseconds, the other nine hundred and sixty are somewhere the server can't see: on the wire, in the browser's request queue, or in the browser applying the response.
-Two of the client meters make that remainder readable, with no configuration beyond `vaadin.observability.client`.
+Two of the client meters make most of that remainder readable, with no configuration beyond `vaadin.observability.client`.
 
 `vaadin.client.request.duration` is the same round trip as `vaadin.request.duration`, measured at the browser's end.
-It's read off the Resource Timing entry every UIDL `POST` leaves behind, so it needs nothing from Flow and works in production.
-Subtract the server's figure for the same route, and what's left is the network:
+It runs from sending the request until its response has arrived and been parsed.
+Time that the request waits in the browser before it's sent isn't included, and shows up in none of the timers.
+A request that's sent again, after a timeout or a reconnect, is timed from the attempt that was answered.
+Subtract the server's figure for the same route, and what's left is the network, plus the time the browser takes to parse the response:
 
 [source,text]
 ----
@@ -511,23 +510,35 @@ Subtract the server's figure for the same route, and what's left is the network:
 / rate(vaadin_request_duration_seconds_count{vaadin_request_type="uidl"}[5m])
 ----
 
+With [annotationname]`@Push(transport = WEBSOCKET)`, the client sends its requests over the push connection instead, and the server tags them `push`, not `uidl`.
+That bucket also holds the push channel's own requests, and both carry `vaadin.interaction="none"`, so no tag picks out the interactions.
+The subtraction doesn't work for those applications.
+
 `vaadin.client.render.duration` is the third segment, after the network and the server: how long Flow's client spent applying the response to the page.
-A response that arrives in fifty milliseconds and takes four hundred to render is a browser problem -- typically a heavy component tree or an expensive renderer -- and neither of the other two timers can show it.
-The figure is Flow's own, published through [methodname]`getProfilingData()` on each client only when Flow's `requestTiming` deployment setting is on.
-That's the default outside production mode; in production, set `vaadin.requestTiming=true` to record this meter.
-Without it the meter is absent rather than zero.
+A response that arrives in fifty milliseconds and takes four hundred to render is a browser problem, and neither of the other two timers can show it.
+The usual causes are a heavy component tree, an expensive renderer, or a slow eager resource that the message brings.
+The render time includes loading the eager and inline resources that the message brings with it.
+Lazy ones load after the message has been applied and aren't counted, except a dynamic import, which the client loads before it applies the message whatever its load mode.
+Its samples also include messages that the server pushes on its own, without a request.
+The render meter times only messages that were applied.
+A message that the client discarded or failed to apply gets no render sample, but the request that it answers is still timed.
+The exception is a reply that the client couldn't parse at all: it never gets linked to its request, so neither meter records it.
 
 Four things are worth knowing about both:
 
-Only UIDL requests are timed:: Heartbeats, push, and static resources aren't interactions and are left out.
-The collector's own request that carries the samples to the server is left out too, so the kit doesn't report itself.
+Both work everywhere:: The meters are timed from the `vaadin-request` and `vaadin-server-message` events of Flow's client.
+That's why they're recorded in production mode, and over every transport, including [annotationname]`@Push(transport = WEBSOCKET)`.
+The events are described in <<{articles}/flow/advanced/server-client-communication#watching-requests-and-messages-from-page-scripts,Watching Requests and Messages from Page Scripts>>.
+A message that the server pushes on its own has no request, so it's timed only by the render meter.
 
-The request meter needs the default transport:: It's read from Resource Timing, which sees HTTP requests.
-With [annotationname]`@Push(transport = WEBSOCKET)` the UIDL rides the websocket and leaves no entry, so only the render meter is recorded.
+Heartbeats and static resources get no samples of their own:: Flow's client doesn't announce them.
+An eager resource that a message brings is still counted in that message's render time, but a heartbeat isn't timed at all.
+The collector's own request that carries the samples to the server is left out too, so the kit doesn't report itself.
 
 Bootstrap isn't an interaction:: The first UIDL response, which builds the page, is covered by `vaadin.client.bootstrap.duration` and excluded here.
 
-The route is the browser's:: Both meters carry the route the browser was on when the response arrived, which for a navigation request is the view navigated to, as on the server's request span.
+The route is the browser's:: Both meters carry the route the browser was on once the client finished handling the message from the server. A request whose response the client discarded still carries that route.
+For a navigation request, that's the view navigated to, as on the server's request span.
 
 
 [[data-metrics]]
@@ -746,7 +757,9 @@ The root `vaadin.request` span carries these attributes:
 See <<#request-types,Request Types>>.
 
 |`vaadin.interaction`
-|What the request actually did: `poll`, `navigation`, or `rpc`, and `none` for requests where no interaction applies, such as heartbeats and static resources.
+|What the request actually did: `poll`, `navigation`, or `rpc`.
+It's `none` where no interaction applies, such as heartbeats and static resources.
+Every request over a push connection is `none` too, including UI interactions with [annotationname]`@Push(transport = WEBSOCKET)`.
 
 |`http.method`
 |The HTTP method of the request.
