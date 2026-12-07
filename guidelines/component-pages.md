@@ -26,8 +26,8 @@ long to navigate; most components have only `index.adoc` and `styling.adoc`.
 - The opening paragraph sits between `// tag::description[]` and
   `// end::description[]`. The components overview includes it, so it has to
   read well on its own.
-- Each main feature is a section with a short explanation and a rendered
-  example. Size smaller features as described in
+- Each main feature is a section with a short explanation, and a rendered
+  example where the reader needs to see or try the result. See
   [Sizing a Feature's Documentation](#sizing-a-features-documentation).
 - Common sections, where they apply: Validation, Accessibility,
   Internationalization (i18n), Best Practices, and Related Components last.
@@ -82,7 +82,9 @@ A feature added in Flow Components or the web components usually needs the
 following, sized as in
 [Sizing a Feature's Documentation](#sizing-a-features-documentation):
 
-- a section on the component's page, with a `since` badge,
+- a section on the component's page, or a sentence in an existing section for
+  a small option, with a `since` badge — see
+  [Versions & Lifecycle](versions-and-lifecycle.md) for the inline form,
 - a rendered example in each framework variant the page already shows, when
   the feature calls for one,
 - the API names exactly as they are in the released code,
