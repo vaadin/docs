@@ -30,7 +30,7 @@ If you maintain an add-on, see <<#make-add-ons-compatible,Make Add-Ons Compatibl
 [[find-the-calls]]
 == Find the Calls with the Warn Mode
 
-The `warn` mode leaves the application unchanged, but logs every call that wouldn't work under a strict policy. Set the parameter in [filename]`application.properties`:
+The `warn` mode leaves the application unchanged, but logs every call that wouldn't work under a strict policy. The browser also reports what the policy would block. Set the parameter in [filename]`application.properties`:
 
 [source,properties]
 ----
@@ -51,7 +51,9 @@ A call site is logged once for each string that it sends, and at most ten times.
 
 A call site that has sent fewer strings isn't flagged, even if it builds them from changing values. Before you use a logged string as it is, check it for values that change, such as ids, counters, coordinates, or user data. Use each view more than once, and check that the warning doesn't come back. A restart logs every call site again, so after a restart, compare the logged string with the one of the previous run instead: a string that differs is built from values that change.
 
-The `warn` mode doesn't send the policy, so the browser doesn't block anything yet. JavaScript that the browser compiles on its own, such as a call to `eval()` in a frontend file, and resources from other origins don't show up in the log. You find them in the last step, when you test under the policy.
+The server log only shows what goes through a Vaadin API. JavaScript that the browser compiles on its own, such as a call to `eval()` in a frontend file, inline event handlers, and resources from other origins don't show up there. To find them, the `warn` mode also sends the policy as a `Content-Security-Policy-Report-Only` header. The browser doesn't block anything, but reports in its console each thing that the policy would block. Keep the developer tools of the browser open while you use the views, and check the console for these reports. To collect the reports in the application instead, see <<{articles}/flow/security/protections/content-security-policy#collecting-reports,Collecting the Reports>>.
+
+If the application already sends a `Content-Security-Policy-Report-Only` header, Vaadin doesn't send its own, and logs a warning. Remove the code that sets the header for the `warn` run.
 
 
 [[replace-string-javascript]]
@@ -100,7 +102,7 @@ Replace each logged call in your own code with the API that runs JavaScript from
 | A server-side listener, or [methodname]`addJsInitializer(JsFunction)` with a declared snippet that adds the listener and returns a function that removes it. See the example of the [methodname]`Element.addJsInitializer(JsFunction)` Javadoc.
 |===
 
-The `warn` mode doesn't log inline event handlers, because the browser runs them without a Vaadin API. Search your code for `setAttribute("on` and for `on` attributes in HTML strings.
+The server doesn't log inline event handlers, because the browser runs them without a Vaadin API. The browser console reports them in the `warn` mode. To also find the ones in views that you didn't use, search your code for `setAttribute("on` and for `on` attributes in HTML strings.
 
 The following APIs work under a strict policy without changes:
 
@@ -311,9 +313,9 @@ A template that still uses `${select}` renders nothing, and the browser console 
 When the stack trace of a logged call leads into an add-on, check first whether a newer version of the add-on supports a strict Content Security Policy:
 
 . Read the release notes, documentation, and issue tracker of the add-on. Support for a strict policy can also be merged before it's released.
-. Upgrade the add-on, and repeat the `warn` run. Also test the add-on in a production build under the policy, as in <<#switch-to-strict,Switch to the Strict Mode>>, because the `warn` mode doesn't log what only the browser blocks.
+. Upgrade the add-on, and repeat the `warn` run. Check both the server log and the browser console, because the server doesn't log what only the browser blocks.
 
-An add-on that logs no warnings isn't known to be safe yet, for the same reason. Some add-ons compile JavaScript only in the browser, and you only find that in the production test.
+An add-on that logs no warnings on the server isn't known to be safe yet, for the same reason. Some add-ons compile JavaScript only in the browser, which only the browser console reports.
 
 If it doesn't, you can often declare the strings that the add-on sends in your application, in an interface annotated with [annotationname]`@JsStringFallback`. When the add-on sends a string that matches a declaration exactly, Vaadin runs the declared JavaScript from the bundle instead. The logged message contains the declaration to paste for most such calls. See <<{articles}/flow/security/protections/content-security-policy#declaring-fallbacks-for-add-ons,Declaring Fallbacks for Add-on JavaScript Strings>> for the APIs that look for a fallback, and how to declare one.
 
@@ -344,11 +346,11 @@ A fallback doesn't help in the following cases, which only the maintainers of th
 
 - The add-on builds the string from changing values, so that it's different each time. Check the logged string for ids, counters, or other values that change, as described in <<#find-the-calls,Find the Calls with the Warn Mode>>. A fallback for such a string never matches again, even though the message offers one.
 - The add-on sends the string through an API that doesn't look for a fallback, such as a [classname]`LitRenderer` template or a chart option.
-- The frontend files of the add-on call `eval()` or `new Function()`, or set inline event handler attributes, such as `onclick`. The `warn` mode doesn't log these, because they don't go through a Vaadin API. The browser blocks them under the policy.
+- The frontend files of the add-on call `eval()` or `new Function()`, or set inline event handler attributes, such as `onclick`. The server doesn't log these, because they don't go through a Vaadin API. The browser reports them in the `warn` mode, and blocks them under the enforced policy.
 
 Report these cases to the maintainers of the add-on, with the logged message or the error in the browser console. The section <<#make-add-ons-compatible,Make Add-Ons Compatible>> describes what they need to change.
 
-An error in the browser console doesn't name the add-on. It points to a minified file of the bundle, such as [filename]`VAADIN/build/vaadin-theme-<hash>.js`, because the build puts the frontend files of add-ons there. Find the add-on from the view and the component that fail. Development mode doesn't show the error, because Vaadin doesn't send the policy there.
+An error in the browser console doesn't name the add-on. It points to a minified file of the bundle, such as [filename]`VAADIN/build/vaadin-theme-<hash>.js`, because the build puts the frontend files of add-ons there. Find the add-on from the view and the component that fail. In the `warn` mode and in development mode, the console shows a report instead of an error, because the policy is report-only there.
 
 Under the `strict` mode, a string that isn't covered throws an exception where the add-on sends it. If that's in the constructor of a view, the whole view fails to open, not only the component of the add-on.
 
@@ -378,9 +380,9 @@ policy.addSources("frame-src", "https://www.openstreetmap.org");
 
 Directives of your own, such as `frame-ancestors` or `upgrade-insecure-requests`, go into the same listener.
 
-Vaadin has to be the only code that sets the `Content-Security-Policy` header of the page, unless the policy comes from Spring Security. Remove any other code that sets it, such as a servlet filter, or a listener that adds a nonce to the page itself, and move its directives into the listener. In production mode, the request fails if the header is already set when Vaadin writes the page. Vaadin adds its policy only in the `strict` mode, so remove the other code in the same change that switches to `strict`. Otherwise, a build that's deployed in between sends no policy at all.
+Vaadin has to be the only code that sets the `Content-Security-Policy` header of the page, unless the policy comes from Spring Security. Remove any other code that sets it, such as a servlet filter, or a listener that adds a nonce to the page itself, and move its directives into the listener. In the `strict` mode in production mode, the request fails if the header is already set when Vaadin writes the page. Vaadin enforces its policy only in the `strict` mode. In the `warn` mode, it sends the policy as report-only, and leaves the header of the other code in place. Remove the other code in the same change that switches to `strict`. Otherwise, a build that's deployed in between enforces no policy at all.
 
-If the application configures a policy in Spring Security, Vaadin puts the nonce of Spring Security on the scripts of the page, and sends no policy of its own. The directives stay in the Spring Security configuration, and the policy there has to allow what Vaadin needs, such as `'nonce-{nonce}'` in `script-src`. The listener then gets no policy to change, so add the sources and directives of this section in the Spring Security configuration instead. [methodname]`VaadinSecurityConfigurer.contentSecurityPolicy()` starts from the policy that Vaadin needs:
+If the application configures a policy in Spring Security, Vaadin puts the nonce of Spring Security on the scripts of the page, and sends no policy of its own. The directives stay in the Spring Security configuration, and the policy there has to allow what Vaadin needs, such as `'nonce-{nonce}'` in `script-src`. The listener then gets no policy to change, so add the sources and directives of this section in the Spring Security configuration instead. In the `warn` mode, Vaadin sends no report-only policy either, so send the policy of Spring Security as report-only for the `warn` run. [methodname]`VaadinSecurityConfigurer.contentSecurityPolicy()` starts from the policy that Vaadin needs:
 
 [source,java]
 ----
@@ -406,7 +408,7 @@ vaadin.contentSecurityPolicy=strict
 
 In this mode, every call to a string-based API throws a [classname]`ContentSecurityPolicyViolationException`, in both development and production mode. A call that you missed fails visibly instead of being logged.
 
-Vaadin sends the policy only in production mode, because the development server and the development tools need `eval()`. Create a <<{articles}/building-apps/production/build#,production build>> and run it. Then use every view and feature of the application with the developer tools of the browser open. The browser logs every script, style, or resource that the policy blocks as an error in the console. Fix each of them by adding a source, or by changing the code that needs it.
+Vaadin enforces the policy only in production mode, because the development server and the development tools need `eval()`. In development mode, it sends the policy as report-only, as in the `warn` mode. Create a <<{articles}/building-apps/production/build#,production build>> and run it. Then use every view and feature of the application with the developer tools of the browser open. The browser logs every script, style, or resource that the policy blocks as an error in the console. Fix each of them by adding a source, or by changing the code that needs it.
 
 The browser logs a block in a web worker in the console of the worker, such as a worker that loads from another origin and needs a `worker-src` source. The developer tools show it, but a test that collects the console messages of the page only sees that the worker failed to load.
 
@@ -434,7 +436,7 @@ For the frontend files, avoid the code that the browser blocks under the policy:
 
 Inline styles aren't affected, because the policy allows `'unsafe-inline'` in `style-src`.
 
-To test the add-on, run the browser tests of its test application against a production build, with `contentSecurityPolicy` set to `strict`. Only a production build is sent the policy, so only there does the browser block what the frontend files compile, such as `new Function()` in a connector. The `strict` mode in development mode is a quicker check for the Java code: the string-based calls throw there, too.
+To test the add-on, run the browser tests of its test application against a production build, with `contentSecurityPolicy` set to `strict`. Only a production build is sent the enforced policy, so only there does the browser block what the frontend files compile, such as `new Function()` in a connector. The `strict` mode in development mode is a quicker check: the string-based calls throw there, too, and the browser console reports what the policy would block.
 
 The declared JavaScript APIs need the Vaadin version that introduced the strict mode. Say in the description of the add-on which of its versions support a strict policy.
 
