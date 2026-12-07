@@ -238,17 +238,34 @@ The module is loaded by the first call that needs it. The call waits for the mod
 @JsDefinitionImport(from = "./my-chart.js")
 public interface MyChartConnector extends JsModuleInvokers {
 
-    // Runs this.init($0, $1), where this is the module
-    void init(Element chart, JsonNode options);
+    // Runs this.init($0), where this is the module
+    void init(Element chart);
+}
+----
+
+The call sets up the chart, without its options. The options go through an element call, with a [interfacename]`JsInvokers` interface that imports `update()`:
+
+[source,java]
+----
+@JsDefinition
+@JsDefinitionImport(from = "./my-chart.js", exports = "update")
+public interface MyChartUpdateJs extends JsInvokers {
+
+    @JsExpression("update(this, $0)")
+    void update(JsonNode options);
 }
 ----
 
 [source,java]
 ----
-addAttachListener(event -> event.getUI().getPage()
-        .executeModuleJs(MyChartConnector.class)
-        .init(getElement(), options));
+addAttachListener(event -> {
+    event.getUI().getPage().executeModuleJs(MyChartConnector.class)
+            .init(getElement());
+    getElement().executeJs(MyChartUpdateJs.class).update(options);
+});
 ----
+
+A call made through the page is queued before the element calls of the same round trip, so the chart is set up before `update()` runs. It belongs to the UI, not to the element given as an argument, so it isn't kept on the server while the component is invisible: everything it sends reaches the browser, even when the component is hidden with [methodname]`setVisible(false)`. An element call is kept on the server until the component is visible again. That's why the options, which are the chart's data, go through the element. Only pass to a page call what may reach the browser while the component is hidden, such as the element to set up.
 
 An [classname]`Element` argument arrives as `null` when the element isn't attached when Vaadin sends the call. That's why the example makes the call when the component is attached.
 
