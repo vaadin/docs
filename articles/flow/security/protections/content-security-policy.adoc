@@ -181,7 +181,7 @@ if (policy != null) {
 
 Leave `script-src` unchanged: it holds the nonce and `'strict-dynamic'`, so replacing it blocks every script on the page, and host sources added to it are ignored by the browser. To load a script from another origin instead, add a `<script>` element to the document, which gets the nonce automatically.
 
-Setting the `Content-Security-Policy` header another way, such as from a servlet filter that runs before Vaadin or the listener in <<#creating-random-nonce,Creating Random Nonce>>, isn't compatible with this. In the `strict` mode in production mode, the request fails if the header is already set when the page is written. This way, the page is never sent without Vaadin's own policy. When Vaadin sends its policy as report-only, it leaves a `Content-Security-Policy` header of the application in place, and the browser enforces that header. If the response already has a `Content-Security-Policy-Report-Only` header, Vaadin sends no policy, and logs a warning once. [since:com.vaadin:vaadin@V25.4]#A policy configured in Spring Security is the exception#: Vaadin then uses the nonce of that policy and sends no policy of its own. See <<#spring-security,Spring Security>>.
+Setting the `Content-Security-Policy` header another way, such as from a servlet filter that runs before Vaadin or the listener in <<#creating-random-nonce,Creating Random Nonce>>, isn't compatible with this. In the `strict` mode in production mode, the request fails if the header is already set when the page is written. This way, the page is never sent without Vaadin's own policy. When Vaadin sends its policy as report-only, it leaves a `Content-Security-Policy` header of the application in place, and the browser enforces that header. Vaadin still puts its own nonce on the scripts, so a nonce-based header of the application, such as the one of <<#creating-random-nonce,Creating Random Nonce>>, makes the browser block every script. If Vaadin would send its policy as report-only and the response already has a `Content-Security-Policy-Report-Only` header, Vaadin sends no policy, and logs a warning once. [since:com.vaadin:vaadin@V25.4]#A policy configured in Spring Security is the exception#: Vaadin then uses the nonce of that policy and sends no policy of its own. See <<#spring-security,Spring Security>>.
 
 
 [[collecting-reports]]
@@ -197,7 +197,7 @@ if (policy != null) {
 }
 ----
 
-The browser then sends a `POST` request with a JSON report to the endpoint for each violation. A `report-to` directive names an endpoint group instead, which the application declares in a `Reporting-Endpoints` response header.
+The browser then sends a `POST` request with a JSON report to the endpoint for each violation. The request has the content type `application/csp-report`, so the endpoint has to accept it, for example with `@PostMapping(path = "/csp-reports", consumes = "application/csp-report")`. A `report-to` directive names an endpoint group instead, which the application declares in a `Reporting-Endpoints` response header. Such an endpoint receives the content type `application/reports+json`.
 
 With Spring Security, permit the endpoint for all requests, and exclude it from CSRF protection. The browser sends the reports without a CSRF token, so Spring Security refuses them with status 403 otherwise:
 
