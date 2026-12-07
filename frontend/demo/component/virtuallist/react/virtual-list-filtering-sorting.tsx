@@ -23,6 +23,8 @@ const sortOptions = [
   { label: 'Profession', value: 'profession' },
 ];
 
+// The wrapper's padding, unlike a margin, is included in the height of each
+// item, which keeps the space between the cards
 function personCardRenderer({ item: person }: { item: Person }) {
   return (
     <div style={{ paddingBottom: 'var(--vaadin-gap-s)' }}>

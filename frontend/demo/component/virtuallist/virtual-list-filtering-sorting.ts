@@ -95,6 +95,8 @@ export class Example extends LitElement {
     `;
   }
 
+  // The wrapper's padding, unlike a margin, is included in the height of each
+  // item, which keeps the space between the cards
   private personCardRenderer: VirtualListLitRenderer<Person> = (person) => html`
     <div class="person-card">
       <vaadin-card theme="outlined">

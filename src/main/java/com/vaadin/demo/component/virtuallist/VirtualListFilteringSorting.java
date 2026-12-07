@@ -64,7 +64,6 @@ public class VirtualListFilteringSorting extends Div {
         sortSelect.addValueChangeListener(event -> dataProvider
                 .setSortComparator(event.getValue().comparator::compare));
         sortSelect.setValue(SortOption.LAST_NAME);
-        // end::snippet[]
 
         HorizontalLayout toolbar = new HorizontalLayout(searchField,
                 sortSelect);
@@ -83,12 +82,13 @@ public class VirtualListFilteringSorting extends Div {
         card.setSubtitle(person.getProfession());
         card.add(new Div(person.getEmail()));
 
-        // Padding instead of margin, so that the virtual list includes the
-        // space between the cards in the height of each item
+        // The wrapper's padding, unlike a margin, is included in the height
+        // of each item, which keeps the space between the cards
         Div wrapper = new Div(card);
         wrapper.getStyle().setPaddingBottom("var(--vaadin-gap-s)");
         return wrapper;
     }
+    // end::snippet[]
 
     public static class Exporter // hidden-source-line
             extends DemoExporter<VirtualListFilteringSorting> { // hidden-source-line
