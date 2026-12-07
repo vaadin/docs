@@ -39,7 +39,13 @@ vaadin.contentSecurityPolicy=warn
 
 Without Spring Boot, set `contentSecurityPolicy` as described in <<{articles}/flow/configuration/properties#,Configuration Properties>>.
 
-The `warn` mode works in development mode, too. Start the application, and use every view and feature, so that each call runs at least once. Each call is logged as a warning with a [classname]`ContentSecurityPolicyViolationException`, whose stack trace starts at the API that sent the string, and leads to the code that called it. The message says so when the trace doesn't reach your code. The call can be in your own code, in a Vaadin UI component, or in an add-on.
+Before the run, check whether the application already sends a policy of its own:
+
+- If the application configures the policy in Spring Security, Vaadin sends no report-only policy. Send the policy of Spring Security as report-only for the `warn` run, as described in <<{articles}/flow/security/protections/content-security-policy#spring-security,Spring Security>>.
+- If the application already sends a `Content-Security-Policy-Report-Only` header, Vaadin doesn't send its own, and logs a warning. Remove the code that sets the header for the `warn` run.
+- If the application sends its own nonce-based `Content-Security-Policy` header, such as with the <<{articles}/flow/security/protections/content-security-policy#creating-random-nonce,manual nonce listener>>, remove it before a `warn` run in production mode. Vaadin puts its own nonce on the scripts, so the browser would block every script. The application then enforces no policy until you switch to `strict`. See <<#allow-external-resources,Allow External Resources>>.
+
+The `warn` mode works in development mode, too. Start the application with the developer tools of the browser open, and use every view and feature, so that each call runs at least once. Each call is logged as a warning with a [classname]`ContentSecurityPolicyViolationException`, whose stack trace starts at the API that sent the string, and leads to the code that called it. The message says so when the trace doesn't reach your code. The call can be in your own code, in a Vaadin UI component, or in an add-on.
 
 Some APIs, such as [methodname]`LitRenderer.of(String)` and chart options set with a string, send their JavaScript only when the response is written, so the stack trace doesn't reach your code. The message then quotes the JavaScript, such as the template or the function of the option, and says what to replace it with. Search your code for the quoted JavaScript.
 
@@ -54,12 +60,6 @@ A call site that has sent fewer strings isn't flagged, even if it builds them fr
 The server log only shows what goes through a Vaadin API. JavaScript that the browser compiles on its own, such as a call to `eval()` in a frontend file, inline event handlers, and resources from other origins don't show up there. To find them, the `warn` mode also sends the policy as a `Content-Security-Policy-Report-Only` header. The browser doesn't block anything, but reports in its console each thing that the policy would block. Keep the developer tools of the browser open while you use the views, and check the console for these reports. To collect the reports in the application instead, see <<{articles}/flow/security/protections/content-security-policy#collecting-reports,Collecting the Reports>>.
 
 In development mode, the console can also report what the development tools do, such as loading the picture of the Vaadin account from `vaadin.com`. These reports don't come from the application, so you can ignore them.
-
-If the application configures the policy in Spring Security, Vaadin sends no report-only policy. Send the policy of Spring Security as report-only for the `warn` run, as described in <<{articles}/flow/security/protections/content-security-policy#spring-security,Spring Security>>.
-
-If the application already sends a `Content-Security-Policy-Report-Only` header, Vaadin doesn't send its own, and logs a warning. Remove the code that sets the header for the `warn` run.
-
-If the application sends its own nonce-based `Content-Security-Policy` header, such as with the <<{articles}/flow/security/protections/content-security-policy#creating-random-nonce,manual nonce listener>>, remove it before a `warn` run in production mode. Vaadin puts its own nonce on the scripts, so the browser would block every script. The application then enforces no policy until you switch to `strict`. See <<#allow-external-resources,Allow External Resources>>.
 
 
 [[replace-string-javascript]]
