@@ -26,6 +26,57 @@ Vaadin expects transitive platform dependencies to be available directly under `
 Vaadin uses the `npm` https://docs.npmjs.com/cli/v8/configuring-npm/package-json#overrides[overrides feature] (since `npm` 8.3.0) to lock the transitive platform dependencies versions.
 
 
+[#override-managed-version]
+== Override the Version of a Managed Package
+
+Vaadin writes the npm packages that the application needs into [filename]`package.json`.
+These are the packages of the Vaadin platform and the packages that the application and its add-ons declare with [annotationname]`@NpmPackage`.
+Vaadin also records the version it writes for each package in the `vaadin` section of the same file.
+A package whose version in the top-level `dependencies` is the same as in the `vaadin` section is managed by Vaadin.
+The build changes the version of a managed package whenever the version that Vaadin wants changes, for example after an upgrade of Vaadin or of an add-on.
+
+To use another version of a managed package, change the version in the top-level `dependencies` only.
+The same applies to `devDependencies`, which Vaadin records in the `vaadin` section as well.
+For example, this picks up a security fix before the add-on that declares the package has a new release:
+
+[source,json]
+----
+{
+  "dependencies": {
+    "echarts": "6.1.0"     <1>
+  },
+  "vaadin": {
+    "dependencies": {
+      "echarts": "6.0.0"   <2>
+    }
+  }
+}
+----
+<1> The version the application uses.
+<2> The version Vaadin manages. Leave it unchanged.
+
+The build treats a version that differs from the one in the `vaadin` section as the application's own, and installs it on the next build.
+Don't change the version in the `vaadin` section as well: the two versions would then match again, and the build would replace both of them with the version Vaadin manages.
+
+The build keeps a version that you raise until Vaadin or an add-on declares a newer one.
+The build then switches to that version, and the package is managed by Vaadin again.
+This happens, for example, when you upgrade Vaadin or the add-on that declares the package.
+A version that you lower can be replaced on the next build.
+
+[since:com.vaadin:vaadin@V25.4]#The build logs a warning when you set a package that Vaadin or an add-on pins to another major version than the pinned one, or to an exact or `~` version of another minor version.#
+Other version forms aren't checked, such as a `^` range within the same major version or a dist-tag.
+Vaadin and add-ons are built and tested against the pinned version, so a different minor or major version can break the application.
+A different patch version of the same minor version is a supported way to pick up a fix early.
+
+Don't use `overrides` to change the version of a managed package.
+Vaadin writes the overrides for the packages it manages and for every package in the top-level `dependencies`, and replaces any override that you write for one of them.
+This applies wherever the overrides are: in [filename]`package.json` with npm, and in [filename]`pnpm-workspace.yaml` with pnpm.
+With pnpm, Vaadin moves an `overrides` section in [filename]`package.json` into [filename]`pnpm-workspace.yaml`.
+For a package in the top-level `dependencies`, the override refers to the version there, as in `"echarts": "$echarts"`.
+The version that you set in `dependencies` therefore also applies where the package is a transitive dependency.
+Overrides for other packages are kept as you wrote them.
+
+
 [#delayed-package-installation]
 == Delayed Installation of Recently Published Packages
 
