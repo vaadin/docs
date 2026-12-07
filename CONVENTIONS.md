@@ -167,6 +167,10 @@ Mark the shown part with `tag::snippet[]` and `end::snippet[]`, and hide the
 remaining boilerplate with `// hidden-source-line`. Give each rendered Java
 example a nested `Exporter extends DemoExporter<…>` class.
 
+Size a feature's documentation to the feature. An option that works the way a
+reader expects gets a sentence or an inline snippet, not a rendered example.
+See `guidelines/component-pages.md`.
+
 Give every framework variant of an example the same behavior and appearance.
 Add a variant for each framework the surrounding examples on the page show.
 

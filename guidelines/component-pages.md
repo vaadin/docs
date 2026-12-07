@@ -9,7 +9,7 @@ supports.
 
 | File                                     | Contents                                                                    |
 | ---------------------------------------- | --------------------------------------------------------------------------- |
-| `index.adoc`                             | The component's features, with a rendered example for each.                 |
+| `index.adoc`                             | The component's features, with rendered examples where they help.           |
 | `styling.adoc`                           | Style variants, style properties and CSS selectors.                         |
 | `<topic>.adoc`                           | A large feature area of its own, such as Grid's `selection.adoc`.           |
 | `recipes.adoc`                           | Solutions for specific use cases that combine features, such as on `dialog` and `tree-grid`. |
@@ -26,7 +26,9 @@ long to navigate; most components have only `index.adoc` and `styling.adoc`.
 - The opening paragraph sits between `// tag::description[]` and
   `// end::description[]`. The components overview includes it, so it has to
   read well on its own.
-- Each feature is a section with a short explanation and a rendered example.
+- Each main feature is a section with a short explanation and a rendered
+  example. Size smaller features as described in
+  [Sizing a Feature's Documentation](#sizing-a-features-documentation).
 - Common sections, where they apply: Validation, Accessibility,
   Internationalization (i18n), Best Practices, and Related Components last.
 
@@ -57,12 +59,32 @@ table with a `since` badge around the variant name
 (``|[since:com.vaadin:vaadin@V25.4]#`label-aside`#``) rather than writing a
 section for it.
 
+## Sizing a Feature's Documentation
+
+Give a feature as much documentation as a reader needs to use it, and no more.
+
+- **Size it to the feature.** An option that works the way a reader expects —
+  a setter, a tooltip, a flag — gets a sentence or a short inline snippet in
+  the section it belongs to. Add a rendered example only when the reader needs
+  to see or try the result.
+- **Follow the sibling components.** Before you add a section, check how other
+  component pages document the same feature, and match them.
+- **Extend before adding.** Search for a page or section that already covers
+  the topic, and add to it instead of writing a new one.
+- **Show the simplest API first.** Show a convenience constructor or shorthand
+  first, and the longer form after it as an alternative.
+- **Stay on the feature.** Leave out side notes about related API the reader
+  didn't come for.
+
 ## Documenting a New Component Feature
 
-A feature added in Flow Components or the web components usually needs:
+A feature added in Flow Components or the web components usually needs the
+following, sized as in
+[Sizing a Feature's Documentation](#sizing-a-features-documentation):
 
 - a section on the component's page, with a `since` badge,
-- a rendered example in each framework variant the page already shows,
+- a rendered example in each framework variant the page already shows, when
+  the feature calls for one,
 - the API names exactly as they are in the released code,
 - an entry in the feature flags page when the feature is behind a flag — see
   [Versions & Lifecycle](versions-and-lifecycle.md#feature-flags).
