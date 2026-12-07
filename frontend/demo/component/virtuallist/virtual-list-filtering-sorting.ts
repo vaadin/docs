@@ -8,7 +8,7 @@ import '@vaadin/select';
 import '@vaadin/text-field';
 import '@vaadin/vertical-layout';
 import '@vaadin/virtual-list';
-import { css, html, LitElement } from 'lit';
+import { html, LitElement } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import type { SelectValueChangedEvent } from '@vaadin/select';
 import type { TextFieldValueChangedEvent } from '@vaadin/text-field';
@@ -22,12 +22,6 @@ type SortKey = 'firstName' | 'lastName' | 'profession';
 
 @customElement('virtual-list-filtering-sorting')
 export class Example extends LitElement {
-  static override styles = css`
-    .person-card {
-      padding-bottom: var(--vaadin-gap-s);
-    }
-  `;
-
   protected override createRenderRoot() {
     const root = super.createRenderRoot();
     applyTheme(root);
@@ -98,7 +92,7 @@ export class Example extends LitElement {
   // The wrapper's padding, unlike a margin, is included in the height of each
   // item, which keeps the space between the cards
   private personCardRenderer: VirtualListLitRenderer<Person> = (person) => html`
-    <div class="person-card">
+    <div style="padding-bottom: var(--vaadin-gap-s)">
       <vaadin-card theme="outlined">
         <vaadin-avatar
           slot="header-prefix"
