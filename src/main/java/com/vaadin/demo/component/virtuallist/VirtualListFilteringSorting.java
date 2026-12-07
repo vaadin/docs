@@ -73,7 +73,7 @@ public class VirtualListFilteringSorting extends Div {
         add(layout);
     }
 
-    private Div createPersonCard(Person person) {
+    private Card createPersonCard(Person person) {
         Card card = new Card();
         card.addThemeVariants(CardVariant.OUTLINED);
         card.setHeaderPrefix(
@@ -81,12 +81,8 @@ public class VirtualListFilteringSorting extends Div {
         card.setTitle(person.getFullName());
         card.setSubtitle(person.getProfession());
         card.add(new Div(person.getEmail()));
-
-        // The wrapper's padding, unlike a margin, is included in the height
-        // of each item, which keeps the space between the cards
-        Div wrapper = new Div(card);
-        wrapper.getStyle().setPaddingBottom("var(--vaadin-gap-s)");
-        return wrapper;
+        card.getStyle().setMarginBottom("var(--vaadin-gap-s)");
+        return card;
     }
     // end::snippet[]
 

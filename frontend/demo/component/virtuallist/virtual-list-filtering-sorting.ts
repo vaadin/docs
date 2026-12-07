@@ -89,21 +89,17 @@ export class Example extends LitElement {
     `;
   }
 
-  // The wrapper's padding, unlike a margin, is included in the height of each
-  // item, which keeps the space between the cards
   private personCardRenderer: VirtualListLitRenderer<Person> = (person) => html`
-    <div style="padding-bottom: var(--vaadin-gap-s)">
-      <vaadin-card theme="outlined">
-        <vaadin-avatar
-          slot="header-prefix"
-          .img="${person.pictureUrl}"
-          .name="${`${person.firstName} ${person.lastName}`}"
-        ></vaadin-avatar>
-        <div slot="title">${person.firstName} ${person.lastName}</div>
-        <div slot="subtitle">${person.profession}</div>
-        <div>${person.email}</div>
-      </vaadin-card>
-    </div>
+    <vaadin-card theme="outlined" style="margin-bottom: var(--vaadin-gap-s)">
+      <vaadin-avatar
+        slot="header-prefix"
+        .img="${person.pictureUrl}"
+        .name="${`${person.firstName} ${person.lastName}`}"
+      ></vaadin-avatar>
+      <div slot="title">${person.firstName} ${person.lastName}</div>
+      <div slot="subtitle">${person.profession}</div>
+      <div>${person.email}</div>
+    </vaadin-card>
   `;
   // end::snippet[]
 }

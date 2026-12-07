@@ -23,24 +23,20 @@ const sortOptions = [
   { label: 'Profession', value: 'profession' },
 ];
 
-// The wrapper's padding, unlike a margin, is included in the height of each
-// item, which keeps the space between the cards
 function personCardRenderer({ item: person }: { item: Person }) {
   return (
-    <div style={{ paddingBottom: 'var(--vaadin-gap-s)' }}>
-      <Card theme="outlined">
-        <Avatar
-          slot="header-prefix"
-          img={person.pictureUrl}
-          name={`${person.firstName} ${person.lastName}`}
-        />
-        <div slot="title">
-          {person.firstName} {person.lastName}
-        </div>
-        <div slot="subtitle">{person.profession}</div>
-        <div>{person.email}</div>
-      </Card>
-    </div>
+    <Card theme="outlined" style={{ marginBottom: 'var(--vaadin-gap-s)' }}>
+      <Avatar
+        slot="header-prefix"
+        img={person.pictureUrl}
+        name={`${person.firstName} ${person.lastName}`}
+      />
+      <div slot="title">
+        {person.firstName} {person.lastName}
+      </div>
+      <div slot="subtitle">{person.profession}</div>
+      <div>{person.email}</div>
+    </Card>
   );
 }
 
