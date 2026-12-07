@@ -11,11 +11,11 @@ import com.vaadin.flow.component.select.Select;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.component.virtuallist.VirtualList;
 import com.vaadin.flow.data.provider.ListDataProvider;
+import com.vaadin.flow.data.provider.SortDirection;
 import com.vaadin.flow.data.renderer.ComponentRenderer;
 import com.vaadin.flow.data.value.ValueChangeMode;
+import com.vaadin.flow.function.ValueProvider;
 import com.vaadin.flow.router.Route;
-
-import java.util.Comparator;
 
 import com.vaadin.demo.DemoExporter; // hidden-source-line
 import com.vaadin.demo.domain.DataService;
@@ -26,16 +26,16 @@ public class VirtualListFilteringSorting extends Div {
 
     // tag::snippet[]
     private enum SortOption {
-        FIRST_NAME("First name", Comparator.comparing(Person::getFirstName)),
-        LAST_NAME("Last name", Comparator.comparing(Person::getLastName)),
-        PROFESSION("Profession", Comparator.comparing(Person::getProfession));
+        FIRST_NAME("First name", Person::getFirstName),
+        LAST_NAME("Last name", Person::getLastName),
+        PROFESSION("Profession", Person::getProfession);
 
         private final String label;
-        private final Comparator<Person> comparator;
+        private final ValueProvider<Person, String> property;
 
-        SortOption(String label, Comparator<Person> comparator) {
+        SortOption(String label, ValueProvider<Person, String> property) {
             this.label = label;
-            this.comparator = comparator;
+            this.property = property;
         }
     }
 
@@ -61,8 +61,8 @@ public class VirtualListFilteringSorting extends Div {
         sortSelect.setLabel("Sort by");
         sortSelect.setItems(SortOption.values());
         sortSelect.setItemLabelGenerator(option -> option.label);
-        sortSelect.addValueChangeListener(event -> dataProvider
-                .setSortComparator(event.getValue().comparator::compare));
+        sortSelect.addValueChangeListener(event -> dataProvider.setSortOrder(
+                event.getValue().property, SortDirection.ASCENDING));
         sortSelect.setValue(SortOption.LAST_NAME);
 
         HorizontalLayout toolbar = new HorizontalLayout(searchField,

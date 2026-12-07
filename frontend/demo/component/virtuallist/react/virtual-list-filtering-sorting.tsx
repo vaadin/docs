@@ -14,9 +14,9 @@ import { VirtualList } from '@vaadin/react-components/VirtualList.js';
 import { getPeople } from 'Frontend/demo/domain/DataService';
 import type Person from 'Frontend/generated/com/vaadin/demo/domain/Person';
 
+// tag::snippet[]
 type SortKey = 'firstName' | 'lastName' | 'profession';
 
-// tag::snippet[]
 const sortOptions = [
   { label: 'First name', value: 'firstName' },
   { label: 'Last name', value: 'lastName' },

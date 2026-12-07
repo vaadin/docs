@@ -18,7 +18,9 @@ import { getPeople } from 'Frontend/demo/domain/DataService';
 import { applyTheme } from 'Frontend/demo/theme';
 import type Person from 'Frontend/generated/com/vaadin/demo/domain/Person';
 
+// tag::snippet[]
 type SortKey = 'firstName' | 'lastName' | 'profession';
+// end::snippet[]
 
 @customElement('virtual-list-filtering-sorting')
 export class Example extends LitElement {
