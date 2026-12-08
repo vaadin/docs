@@ -171,21 +171,46 @@ The panel replaces the catalog, so each name is on one element in each state.
 
 === Animate Navigation
 
-A router layout that stays on the page sees every navigation between its child views, also with the browser's back and forward buttons. It can request a transition in [methodname]`beforeEnter()`. The following layout also sets an attribute that tells the CSS which way to slide:
+A router layout that stays on the page sees every navigation between its child views, also with the browser's back and forward buttons. It can request a transition in [methodname]`beforeEnter()`. The following checkout layout shows its steps in order. It also sets an attribute that tells the CSS which way to slide:
 
 [source,java]
 ----
-@Override
-public void beforeEnter(BeforeEnterEvent event) {
-    int target = STEPS.indexOf(event.getNavigationTarget());
-    if (currentStep >= 0 && target >= 0 && target != currentStep) {
-        UI.getCurrent().enableViewTransition();
-        getElement().setAttribute("data-direction",
-                target > currentStep ? "forward" : "back");
+public class CheckoutLayout extends Div
+        implements RouterLayout, BeforeEnterObserver {
+
+    // The steps of the checkout, in order
+    private static final List<Class<? extends Component>> STEPS = List.of(
+            CartView.class, ShippingView.class, PaymentView.class);
+
+    private final Div page = new Div();
+    private int currentStep = -1; // No step shown yet
+
+    public CheckoutLayout() {
+        addClassName("checkout-layout");
+        page.addClassName("checkout-page");
+        add(page);
     }
-    currentStep = target;
+
+    @Override
+    public void beforeEnter(BeforeEnterEvent event) {
+        int target = STEPS.indexOf(event.getNavigationTarget());
+        if (currentStep >= 0 && target >= 0 && target != currentStep) {
+            UI.getCurrent().enableViewTransition();
+            getElement().setAttribute("data-direction",
+                    target > currentStep ? "forward" : "back");
+        }
+        currentStep = target;
+    }
+
+    @Override
+    public void showRouterLayoutContent(HasElement content) {
+        page.removeAll();
+        page.getElement().appendChild(content.getElement());
+    }
 }
 ----
+
+Entering the checkout from another view isn't animated, because the layout is new then and has no current step. The CSS names the element that holds the step, and picks the animation by the direction:
 
 [source,css]
 ----
