@@ -12,8 +12,8 @@ import {
 
 function Example() {
   useSignals(); // hidden-source-line
-  const position = useSignal<ContextMenuPosition>('bottom-start');
   // tag::snippet1[]
+  const position = useSignal<ContextMenuPosition>('bottom-start');
   const [target, setTarget] = useState<HTMLElement | null>(null);
   // end::snippet1[]
   const items = [{ text: 'Open' }, { text: 'Rename' }, { text: 'Delete' }];
