@@ -13,7 +13,9 @@ import {
 function Example() {
   useSignals(); // hidden-source-line
   const position = useSignal<ContextMenuPosition>('bottom-start');
+  // tag::snippet1[]
   const [target, setTarget] = useState<HTMLElement | null>(null);
+  // end::snippet1[]
   const items = [{ text: 'Open' }, { text: 'Rename' }, { text: 'Delete' }];
   const positions = [
     { label: 'Top Start', value: 'top-start' },
@@ -32,7 +34,7 @@ function Example() {
 
   return (
     <VerticalLayout theme="padding spacing" style={{ alignItems: 'center' }}>
-      {/* tag::snippet[] */}
+      {/* tag::snippet2[] */}
       <ContextMenu
         openOn="click"
         items={items}
@@ -43,7 +45,7 @@ function Example() {
           <div>Click the card to open the menu.</div>
         </Card>
       </ContextMenu>
-      {/* end::snippet[] */}
+      {/* end::snippet2[] */}
       <Select
         label="Position"
         items={positions}
