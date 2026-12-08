@@ -37,8 +37,6 @@ that readers recognize it and the anchors are predictable. Before you add a
 section, check how the other component pages name the feature, such as Size,
 Position or Disabled Items.
 
-Call the floating part of a component its overlay, not its popup.
-
 ## Shared Partials
 
 Features that several components share are written once, in partials under
