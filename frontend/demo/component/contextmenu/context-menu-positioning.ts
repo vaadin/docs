@@ -1,5 +1,5 @@
 import 'Frontend/demo/init'; // hidden-source-line
-import '@vaadin/button';
+import '@vaadin/card';
 import '@vaadin/context-menu';
 import '@vaadin/select';
 import '@vaadin/vertical-layout';
@@ -33,6 +33,10 @@ export class Example extends LitElement {
     { label: 'End Bottom', value: 'end-bottom' },
   ];
 
+  // tag::snippet[]
+  @state()
+  private items = [{ text: 'Open' }, { text: 'Rename' }, { text: 'Delete' }];
+
   @state()
   private position: ContextMenuPosition = 'bottom-start';
 
@@ -41,10 +45,6 @@ export class Example extends LitElement {
 
   @query('#target')
   private target!: HTMLElement;
-
-  // tag::snippet[]
-  @state()
-  private items = [{ text: 'View' }, { text: 'Edit' }, { text: 'Delete' }];
 
   protected override firstUpdated() {
     this.menu.listenOn = this.target;
@@ -56,7 +56,9 @@ export class Example extends LitElement {
       <vaadin-vertical-layout theme="padding spacing" style="align-items: center">
         <!-- tag::snippethtml[] -->
         <vaadin-context-menu open-on="click" .items="${this.items}" .position="${this.position}">
-          <vaadin-button id="target" style="margin-top: 1rem">Open</vaadin-button>
+          <vaadin-card id="target" card-title="Quarterly report" theme="outlined">
+            <div>Click the card to open the menu.</div>
+          </vaadin-card>
         </vaadin-context-menu>
         <!-- end::snippethtml[] -->
         <vaadin-select

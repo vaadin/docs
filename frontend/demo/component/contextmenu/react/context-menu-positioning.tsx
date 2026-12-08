@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { useSignals } from '@preact/signals-react/runtime'; // hidden-source-line
 import { useSignal } from '@vaadin/hilla-react-signals';
 import {
-  Button,
+  Card,
   ContextMenu,
   type ContextMenuPosition,
   Select,
@@ -14,7 +14,7 @@ function Example() {
   useSignals(); // hidden-source-line
   const position = useSignal<ContextMenuPosition>('bottom-start');
   const [target, setTarget] = useState<HTMLElement | null>(null);
-  const items = [{ text: 'View' }, { text: 'Edit' }, { text: 'Delete' }];
+  const items = [{ text: 'Open' }, { text: 'Rename' }, { text: 'Delete' }];
   const positions = [
     { label: 'Top Start', value: 'top-start' },
     { label: 'Top', value: 'top' },
@@ -39,9 +39,9 @@ function Example() {
         position={position.value}
         listenOn={target ?? undefined}
       >
-        <Button ref={setTarget} style={{ marginTop: '1rem' }}>
-          Open
-        </Button>
+        <Card ref={setTarget} cardTitle="Quarterly report" theme="outlined">
+          <div>Click the card to open the menu.</div>
+        </Card>
       </ContextMenu>
       {/* end::snippet[] */}
       <Select

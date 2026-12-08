@@ -3,9 +3,11 @@ package com.vaadin.demo.component.contextmenu;
 import java.util.Arrays;
 
 import com.vaadin.demo.DemoExporter; // hidden-source-line
-import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.card.Card;
+import com.vaadin.flow.component.card.CardVariant;
 import com.vaadin.flow.component.contextmenu.ContextMenu;
 import com.vaadin.flow.component.contextmenu.ContextMenuPosition;
+import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.select.Select;
 import com.vaadin.flow.router.Route;
@@ -18,8 +20,10 @@ public class ContextMenuPositioning extends VerticalLayout {
         setSpacing(true);
         setAlignItems(Alignment.CENTER);
 
-        Button button = new Button("Open");
-        button.getStyle().set("margin-top", "1rem");
+        Card card = new Card();
+        card.setTitle("Quarterly report");
+        card.addThemeVariants(CardVariant.OUTLINED);
+        card.add(new Div("Click the card to open the menu."));
 
         Select<ContextMenuPosition> select = new Select<>();
         select.setLabel("Position");
@@ -35,18 +39,18 @@ public class ContextMenuPositioning extends VerticalLayout {
         });
 
         // tag::snippet[]
-        ContextMenu menu = new ContextMenu(button);
+        ContextMenu menu = new ContextMenu(card);
         menu.setOpenOnClick(true);
         menu.setPosition(ContextMenuPosition.BOTTOM_START);
-        menu.addItem("View");
-        menu.addItem("Edit");
+        menu.addItem("Open");
+        menu.addItem("Rename");
         menu.addItem("Delete");
 
         select.addValueChangeListener(
                 event -> menu.setPosition(event.getValue()));
         // end::snippet[]
 
-        add(button, select);
+        add(card, select);
     }
 
     public static class Exporter extends DemoExporter<ContextMenuPositioning> { // hidden-source-line
