@@ -38,7 +38,7 @@ don't rename it or move it. The sections marked _always_ are on every page.
 | Section                                                | Contents                                                                                                                                   |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | _Introduction_ (always)                                | The `description` paragraph and a basic example, under the page title without a heading of its own.                                      |
-| `== When to Use` (always)                              | When to choose the component, and which component to use instead in the cases it doesn't fit.                                            |
+| `== When to Use` (always)                              | When to choose the component. Point to Related Components for the alternatives instead of listing them here.                        |
 | `== Anatomy`                                           | The parts and slots of the component. Leave it out for components with only one part, such as Button.                                    |
 | `== Basic Features`                                    | Input fields only: the shared basic features from `_input-field-common-features.adoc`.                                                    |
 | `== Content & Presentation`                            | Features that change what the component shows: icons, custom items, rendering, position and size.                                         |
