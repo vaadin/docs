@@ -30,6 +30,13 @@ long to navigate; most components have only `index.adoc` and `styling.adoc`.
 - Common sections, where they apply: Validation, Accessibility,
   Internationalization (i18n), Best Practices, and Related Components last.
 
+### Shared Feature Headings
+
+Give a feature that several components have the same heading on each page, so
+that readers recognize it and the anchors are predictable. Before you add a
+section, check how the other component pages name the feature, such as Size,
+Position or Disabled Items.
+
 ## Shared Partials
 
 Features that several components share are written once, in partials under
