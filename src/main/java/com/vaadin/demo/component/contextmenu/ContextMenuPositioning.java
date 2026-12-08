@@ -45,10 +45,10 @@ public class ContextMenuPositioning extends VerticalLayout {
         menu.addItem("Open");
         menu.addItem("Rename");
         menu.addItem("Delete");
+        // end::snippet[]
 
         select.addValueChangeListener(
                 event -> menu.setPosition(event.getValue()));
-        // end::snippet[]
 
         add(card, select);
     }
