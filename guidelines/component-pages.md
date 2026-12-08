@@ -59,9 +59,9 @@ page in a pull request of its own.
 Styling is on the `styling.adoc` page, and the API is linked from the
 `page-links` front matter.
 
-The four feature groups -- Content & Presentation, Behavior, States and Data
--- are level-2 headings, in this order, and each feature is a level-3 section
-under one of them. Use only the groups that the component has features for.
+The four feature groups are Content & Presentation, Behavior, States and Data.
+They are level-2 headings in this order. Each feature is a level-3 section under
+one of them. Use only the groups that the component has features for.
 Shift the headings of a partial included under a group with
 `leveloffset=+1`:
 
@@ -78,7 +78,8 @@ into the heading text.
 
 Moving a section into a group keeps its anchor, because the anchor is derived
 from the heading text. When you rename a heading, update the cross references
-to its anchor.
+to its anchor. The text of a badge becomes part of the derived anchor, so give a
+heading with a badge an explicit ID, such as `[#download-on-click]`.
 
 A new component page starts from this skeleton:
 

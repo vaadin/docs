@@ -195,7 +195,8 @@ shows.
 
 Give a component's `index.adoc` the sections of the page template in
 `guidelines/component-pages.md`, in the same order and with the same names.
-Leave out a section that doesn't apply instead of renaming it.
+Leave out a section that doesn't apply instead of renaming it. Restructure a
+page that doesn't follow the template yet in a pull request of its own.
 
 Include the shared text from `_input-field-common-features.adoc` and the other
 partials under `articles/components/` instead of rewriting it. See
