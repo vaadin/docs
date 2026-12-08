@@ -222,11 +222,11 @@ A `report-to` directive names an endpoint group instead, which the application d
 
 [source,java]
 ----
+response.getVaadinResponse().setHeader("Reporting-Endpoints",
+        "csp=\"/csp-reports\"");
 ContentSecurityPolicy policy = response.getContentSecurityPolicy();
 if (policy != null) {
     policy.setDirective("report-to", "csp");
-    response.getVaadinResponse().setHeader("Reporting-Endpoints",
-            "csp=\"/csp-reports\"");
 }
 ----
 
@@ -249,7 +249,7 @@ http.authorizeHttpRequests(auth -> auth
 http.csrf(csrf -> csrf.ignoringRequestMatchers("/csp-reports"));
 ----
 
-When Spring Security sends the policy, add the directive in the Spring Security configuration instead. For a `report-to` directive, the listener can still set the `Reporting-Endpoints` header. See <<#spring-security,Spring Security>>.
+When Spring Security sends the policy, add the directive in the Spring Security configuration instead. For a `report-to` directive, the listener still sets the `Reporting-Endpoints` header, since it does so outside the check for `null`. See <<#spring-security,Spring Security>>.
 
 
 [[preview-limitations]]
@@ -390,7 +390,10 @@ Calling [methodname]`contentSecurityPolicy()` on [classname]`VaadinSecurityConfi
 
 Spring Security sends the policy in development mode too, and Vaadin puts the nonce on the scripts there as well. The policy that Vaadin sends itself is only report-only in development mode, but the browser enforces this one, unless you set [methodname]`reportOnly()`.
 
-The application, the development tools and Copilot work with the policy in development mode. The browser only blocks the picture of the Vaadin account in the development tools, because it's loaded from `vaadin.com`, and reports it in its console.
+The application, the development tools and Copilot work with the policy in development mode. The browser blocks two things that they do, and reports each one in its console:
+
+- The Vaadin components don't send usage statistics, because they're sent to `https://tools.vaadin.com`. The policy that Vaadin sends itself allows this origin in `connect-src`, but the policy of Spring Security doesn't. To send the statistics in development mode, add the origin with `addSources("connect-src", "https://tools.vaadin.com")`.
+- The picture of the Vaadin account isn't shown in the development tools, because it's loaded from `vaadin.com`.
 
 
 ==== Policy Written in Spring Security
