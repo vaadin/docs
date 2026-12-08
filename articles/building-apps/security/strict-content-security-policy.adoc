@@ -26,6 +26,8 @@ Code that sends JavaScript to the browser as a string, such as [methodname]`exec
 
 If you maintain an add-on, see <<#make-add-ons-compatible,Make Add-Ons Compatible>>.
 
+If the application already sends a strict policy itself, with its own nonce listener and a script that overrides the [classname]`Function` constructor and `eval()`, the `strict` mode replaces both. See <<#allow-external-resources,Allow External Resources>> for when to remove them.
+
 
 [[find-the-calls]]
 == Find the Calls with the Warn Mode
@@ -363,7 +365,7 @@ In a production build, an error in the browser console doesn't name the add-on. 
 
 Under the `strict` mode, a string that isn't covered throws an exception where the add-on sends it. If that's in the constructor of a view, the whole view fails to open, not only the component of the add-on.
 
-Until the add-on is fixed, the application can't use the `strict` mode. It can still run under a strict policy with the manual approach: it sends the policy itself as in <<{articles}/flow/security/protections/content-security-policy#creating-random-nonce,Creating Random Nonce>>, and overrides the [classname]`Function` constructor and `eval()` as in <<{articles}/flow/security/protections/content-security-policy#function-execution-eval-calls,the section after it>>. The overrides map every string that the browser would compile to a function collected in advance. This includes [classname]`LitRenderer` templates, chart options, and calls to `eval()` in frontend files. Like a fallback, they can't map strings built from changing values, and they don't cover inline event handler attributes.
+Until the add-on is fixed, the application can't use the `strict` mode.
 
 
 [[allow-external-resources]]
@@ -391,7 +393,7 @@ Directives of your own, such as `frame-ancestors` or `upgrade-insecure-requests`
 
 Vaadin has to be the only code that sets the `Content-Security-Policy` header of the page, unless the policy comes from Spring Security. Remove any other code that sets it, such as a servlet filter, or a listener that adds a nonce to the page itself, and move its directives into the listener. In the `strict` mode in production mode, the request fails if the header is already set when Vaadin writes the page. In the `warn` mode, Vaadin sends its policy as report-only, leaves the header of the other code in place, and logs a warning about it. When to remove the other code depends on its policy:
 
-- A nonce-based policy, such as a listener that adds a nonce to the page: remove it before any `warn` run in which the application sends the header. The <<{articles}/flow/security/protections/content-security-policy#creating-random-nonce,manual nonce listener>> only sends it in production mode. Remove it in any case in the change that switches to `strict`. Vaadin puts its own nonce on the scripts, so the browser would block every script. The application then enforces no policy until you switch to `strict`.
+- A nonce-based policy, such as a listener that adds a nonce to the page: remove it before any `warn` run in which the application sends the header. If the listener skips development mode, a `warn` run in development mode works with it in place. Remove it in any case in the change that switches to `strict`. Vaadin puts its own nonce on the scripts, so the browser would block every script. The application then enforces no policy until you switch to `strict`.
 - Any other policy, such as one from a servlet filter: remove it in the same change that switches to `strict`. Otherwise, a build that's deployed in between enforces no policy at all. Until then, the log shows the warning about the existing header.
 
 If the application configures a policy in Spring Security, Vaadin puts the nonce of Spring Security on the scripts of the page, and sends no policy of its own. The directives stay in the Spring Security configuration, and the policy there has to allow what Vaadin needs, such as `'nonce-{nonce}'` in `script-src`.
@@ -417,7 +419,7 @@ http.with(vaadin(), vaadin -> vaadin.contentSecurityPolicy(policy -> policy
 
 See <<{articles}/flow/security/protections/content-security-policy#spring-security,Spring Security>>.
 
-The `strict` mode replaces the <<{articles}/flow/security/protections/content-security-policy#creating-random-nonce,manual nonce>> and the <<{articles}/flow/security/protections/content-security-policy#function-execution-eval-calls,manual overrides of the `Function` constructor and `eval()`>>. If your application uses them, remove the nonce listener as described in the list above. Remove the script with the overrides when you switch.
+The `strict` mode replaces a nonce listener of the application and a script that overrides the [classname]`Function` constructor and `eval()` to return functions collected in advance. If your application uses them, remove the nonce listener as described in the list above. Remove the script with the overrides when you switch.
 
 
 [[switch-to-strict]]
