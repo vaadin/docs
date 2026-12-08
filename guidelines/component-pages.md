@@ -30,6 +30,21 @@ long to navigate; most components have only `index.adoc` and `styling.adoc`.
 - Common sections, where they apply: Validation, Accessibility,
   Internationalization (i18n), Best Practices, and Related Components last.
 
+### Shared Feature Headings
+
+Give a feature that several components have the same heading on each page, so
+that readers recognize it and the anchors are predictable:
+
+| Heading                  | Feature                                                         | Pages                                                   |
+| ------------------------ | --------------------------------------------------------------- | ------------------------------------------------------- |
+| Size                     | The width and height of the overlay.                            | Dialog, Notification, Popover                           |
+| Position                 | Where the overlay opens, in the viewport or next to its target. | Context Menu, Dialog, Notification, Popover, Tooltip    |
+| Overlay Width            | The width of the overlay of a field.                            | Combo Box, Select                                       |
+| Custom Item Presentation | Items with content other than a single line of text.            | Combo Box, Context Menu, List Box, Radio Button, Select |
+| Disabled Items           | Items that the user can't select.                               | Context Menu, List Box, Menu Bar, Select                |
+
+Call the floating part of a component its overlay, not its popup.
+
 ## Shared Partials
 
 Features that several components share are written once, in partials under
