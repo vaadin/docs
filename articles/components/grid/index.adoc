@@ -65,16 +65,7 @@ endif::[]
 Although most code examples define columns explicitly, the Flow component can generated them automatically based root-level properties on the bean class if you pass it as an argument to the constructor, e.g. `new Grid<>(Person.class);`
 
 
-== When to Use
-
-Use a Grid to show many items with several properties each, in rows and columns that the user can scroll, sort, and filter.
-
-<<#related-components,Related Components>> lists the components to use instead in the cases that a Grid doesn't fit.
-
-
-== Content & Presentation
-
-=== Dynamic Height
+== Dynamic Height
 
 Grid has a default height of 400 pixels. It becomes scrollable when items contained in it overflow the allocated space.
 
@@ -107,7 +98,359 @@ include::{root}/frontend/demo/component/grid/react/grid-dynamic-height.tsx[rende
 endif::[]
 --
 
-=== Item Details
+
+== Sorting
+
+Any column can be used for sorting the data displayed. Enable sorting to allow the user to sort items alphabetically, numerically, by date, or by some other method.
+
+The arrowhead symbols in the column header indicate the current sorting direction. When toggled, the direction will cycle between ascending, descending and none.
+
+[.example,themes="lumo,aura"]
+--
+
+ifdef::lit[]
+[source,typescript]
+----
+include::{root}/frontend/demo/component/grid/grid-sorting.ts[render,tags=snippet,indent=0,group=Lit]
+----
+endif::[]
+
+ifdef::flow[]
+[source,java]
+----
+include::{root}/src/main/java/com/vaadin/demo/component/grid/GridSorting.java[render,tags=snippet,indent=0,group=Flow]
+----
+endif::[]
+
+ifdef::react[]
+[source,tsx]
+----
+include::{root}/frontend/demo/component/grid/react/grid-sorting.tsx[render,tags=snippet,indent=0,group=React]
+----
+endif::[]
+--
+
+
+=== Sorting by Multiple Columns
+
+Multi-sort mode allows the Grid to be sorted by multiple columns simultaneously.
+
+In normal multi-sort mode, additional sorting columns are applied simply by clicking their headers.
+
+A separate multi-sort on shift-click mode combines single and multi-column sorting by adding more sorting columns only when the user holds the kbd:[Shift] key while clicking their headers.
+
+The order in which multi-sort columns (known as sorting criteria) are evaluated is determined by the multi-sort priority setting.
+
+[.example,themes="lumo,aura"]
+--
+
+ifdef::lit[]
+[source,typescript]
+----
+include::{root}/frontend/demo/component/grid/grid-multisort.ts[render,tags=snippet,indent=0,group=Lit]
+----
+endif::[]
+
+ifdef::flow[]
+[source,java]
+----
+include::{root}/src/main/java/com/vaadin/demo/component/grid/GridMultiSort.java[render,tags=snippet,indent=0,group=Flow]
+----
+endif::[]
+
+ifdef::react[]
+[source,tsx]
+----
+include::{root}/frontend/demo/component/grid/react/grid-multisort.tsx[render,tags=snippet,indent=0,group=React]
+----
+endif::[]
+--
+
+
+.Shift-Click Multi-Sorting Accessibility Issues
+[NOTE]
+The multi-sort on shift-click mode is not recommended for applications for which accessibility is important. This feature is unlikely to work well with assistive technologies, and the lack of visual affordance makes it difficult to discover for sighted users.
+
+
+=== Specifying Sort Property
+
+Columns with rich or custom content can be sorted by defining the property by which to sort. For example, in the table here there's a column containing the employees' first and last names, avatar images, and email addresses. By clicking on the heading for that column, it'll sort the data by their last names.
+
+[.example,themes="lumo,aura"]
+--
+
+ifdef::lit[]
+[source,typescript]
+----
+include::{root}/frontend/demo/component/grid/grid-rich-content-sorting.ts[render,tags=snippet,indent=0,group=Lit]
+----
+endif::[]
+
+ifdef::flow[]
+[source,java]
+----
+include::{root}/src/main/java/com/vaadin/demo/component/grid/GridRichContentSorting.java[render,tags=snippet,indent=0,group=Flow]
+----
+endif::[]
+
+ifdef::react[]
+[source,tsx]
+----
+include::{root}/frontend/demo/component/grid/react/grid-rich-content-sorting.tsx[render,tags=snippet,indent=0,group=React]
+----
+endif::[]
+
+[source,css]
+----
+include::{root}/frontend/themes/docs/person-item.css[]
+----
+
+--
+
+ifdef::flow[]
+In Flow, columns created from a value provider -- for example, `grid.addColumn(Person::getAge)` -- are sorted by the provided value when using in-memory data. Columns created with a renderer, such as [classname]`LitRenderer`, [classname]`ComponentRenderer`, or [classname]`NumberRenderer`, don't have a value to sort by. They don't sort items unless you define a comparator with [methodname]`setComparator()`. Similarly, a column that renders numbers as formatted strings sorts them alphabetically unless you define a comparator:
+
+[source,java]
+----
+grid.addColumn(item -> "Value: " + item.getValue())
+        .setComparator(Item::getValue)
+        .setHeader("Value");
+----
+
+Comparators apply only to in-memory data. With a lazy data provider, set a sort property on the column with [methodname]`setSortProperty()` instead, and apply it in the fetch callback, where it arrives in [methodname]`query.getSortOrders()`. See <<{articles}/flow/binding-data/data-provider#data-binding.data-provider.lazy-sorting,Lazy Data Binding>> for how to sort in the backend.
+endif::[]
+
+Sorting helps users find and examine data. Therefore, it's recommended to enable sorting for all applicable columns. An exception, though, would be when the order is an essential part of the data itself, such as with prioritized lists.
+
+
+=== Programmatic Sorting
+
+You can sort a Grid programmatically using the [methodname]`sort()` method with [classname]`GridSortOrder`. This is useful when you want to set an initial sort order or change the sorting based on application logic:
+
+[source,java]
+----
+Grid.Column<Person> nameColumn = grid.addColumn(Person::getLastName)
+        .setHeader("Last Name")
+        .setSortable(true);
+
+// Sort ascending by the name column
+grid.sort(GridSortOrder.asc(nameColumn).build());
+----
+
+To sort by multiple columns, use [methodname]`GridSortOrder.asc()` or [methodname]`GridSortOrder.desc()` and chain with [methodname]`thenAsc()` or [methodname]`thenDesc()`:
+
+[source,java]
+----
+grid.sort(GridSortOrder.asc(lastNameColumn)
+        .thenDesc(ageColumn)
+        .build());
+----
+
+.GridSortOrder vs. QuerySortOrder
+[NOTE]
+[classname]`GridSortOrder` is used with [methodname]`grid.sort()` and references Grid columns. Don't confuse it with [classname]`QuerySortOrder`, which is used in data provider callbacks and references property name strings. The Grid automatically translates between the two when fetching data.
+
+
+== Filtering
+
+// Allow 'Arianna'
+pass:[<!-- vale Vale.Spelling = NO -->]
+
+Filtering allows the user to find a specific item or subset of items. You can add filters to Grid columns or use external filter fields.
+
+For instance, try typing `anna` in the input box for _Name_ below. When you're finished, the data shown is only people who have _anna_ in their name. That includes some with the names Anna and Annabelle, as well as some with Arianna and Brianna.
+
+pass:[<!-- vale Vaadin.Spelling = YES -->]
+
+[.example,themes="lumo,aura"]
+--
+
+ifdef::lit[]
+[source,typescript]
+----
+include::{root}/frontend/demo/component/grid/grid-column-filtering.ts[render,tags=snippet,indent=0,group=Lit]
+----
+endif::[]
+
+ifdef::flow[]
+[source,java]
+----
+include::{root}/src/main/java/com/vaadin/demo/component/grid/GridColumnFiltering.java[render,tags=snippet1,indent=0,group=Flow]
+
+...
+
+include::{root}/src/main/java/com/vaadin/demo/component/grid/GridColumnFiltering.java[render,tags=snippet2,indent=0,group=Flow]
+----
+endif::[]
+
+ifdef::react[]
+[source,tsx]
+----
+include::{root}/frontend/demo/component/grid/react/grid-column-filtering.tsx[render,tags=snippet,indent=0,group=React]
+----
+endif::[]
+--
+
+Place filters outside the grid when the filter is based on multiple columns, or when a bigger field or more complex filter UI is needed, one which wouldn't fit well in a column. In the example here, whatever you type in the search box can be matched against all of the columns. Type `Rheumatologist` in the search box. The results show only the rows with that profession.
+
+[.example,themes="lumo,aura"]
+--
+
+ifdef::lit[]
+[source,typescript]
+----
+include::{root}/frontend/demo/component/grid/grid-external-filtering.ts[render,tags=snippet,indent=0,group=Lit]
+----
+endif::[]
+
+ifdef::flow[]
+[source,java]
+----
+include::{root}/src/main/java/com/vaadin/demo/component/grid/GridExternalFiltering.java[render,tags=snippet,indent=0,group=Flow]
+----
+endif::[]
+
+ifdef::react[]
+[source,tsx]
+----
+include::{root}/frontend/demo/component/grid/react/grid-external-filtering.tsx[render,tags=snippet,indent=0,group=React]
+----
+endif::[]
+--
+
+
+== Lazy Loading
+
+When you want to display a list of items that would be quite large to load entirely into memory, or you want to load items from a database, data providers can be used to provide lazy loading through pagination.
+
+The following example works like the earlier example, but it uses a data provider for lazy loading, sorting, and filtering items.
+
+[.example,themes="lumo,aura"]
+--
+
+ifdef::lit[]
+[source,typescript]
+----
+include::{root}/frontend/demo/component/grid/grid-data-provider.ts[render,tags=snippet,indent=0,group=Lit]
+
+...
+
+include::{root}/frontend/demo/component/grid/grid-data-provider.ts[render,tags=snippet2,indent=0,group=Lit]
+----
+endif::[]
+
+ifdef::flow[]
+[source,java]
+----
+include::{root}/src/main/java/com/vaadin/demo/component/grid/GridDataProvider.java[render,tags=snippet,indent=0,group=Flow]
+----
+
+[source,java]
+----
+include::{root}/src/main/java/com/vaadin/demo/component/grid/PersonDataProvider.java[render,tags=snippet,indent=0,group=Flow]
+----
+endif::[]
+
+ifdef::react[]
+[source,tsx]
+----
+include::{root}/frontend/demo/component/grid/react/grid-data-provider.tsx[render,tags=snippet,indent=0,group=React]
+----
+[source,java]
+----
+include::{root}/src/main/java/com/vaadin/demo/component/grid/GridPersonService.java[render,tags=snippet,indent=0,group=React]
+----
+[source,java]
+----
+include::{root}/src/main/java/com/vaadin/demo/component/grid/GridPersonRepository.java[render,tags=snippet,indent=0,group=React]
+----
+endif::[]
+
+--
+
+See the <<../grid/data-binding#custom-data-providers,Data Binding>> page for more information about data providers in Flow.
+
+=== Lazy Column Rendering
+
+Grids containing a large number of columns can sometimes exhibit performance issues. If many of the columns are typically outside the visible viewport, rendering performance can be optimized by using "lazy column rendering" mode.
+
+This mode enables virtual scrolling horizontally. It renders body cells only when their corresponding columns are inside the visible viewport.
+
+Lazy rendering should be used only with a large number of columns and performance is a high priority. For most use cases, though, the default "eager" mode is recommended.
+
+When considering whether to use the "lazy" mode, keep the following factors in mind:
+
+[unordered]
+Row Height:: When only a number of columns are visible at once, the height of a row can only be that of the highest cell currently visible on that row. Make sure each cell on a single row has the same height as all of the other cells on the row. Otherwise, users may notice jumpiness when horizontally scrolling the grid as lazily rendered cells with different heights are scrolled into view.
+Auto-Width Columns:: For columns that are initially outside the visible viewport, but still use auto-width, only the header content is taken into account when calculating the column width. This is because the body cells of the columns outside the viewport are not rendered initially.
+Screen Reader Compatibility:: Screen readers may not be able to associate the focused cells with the correct headers when only a subset of the body cells on a row is rendered.
+Keyboard Navigation:: Tabbing through focusable elements inside the grid body may not work as expected. This is because some of the columns that would include focusable elements in the body cells may be outside the visible viewport and thus not rendered.
+No Improvement If All Columns Visible:: The lazy column rendering mode can only improve the rendering performance when a significant portion of the columns are outside of the Grid's visible viewport. It has no effect on Grids in which all columns are visible without horizontal scrolling.
+
+[.example,themes="lumo,aura"]
+--
+
+ifdef::lit[]
+[source,typescript]
+----
+include::{root}/frontend/demo/component/grid/grid-lazy-column-rendering.ts[render,tags=snippet,indent=0,group=Lit]
+----
+endif::[]
+
+ifdef::flow[]
+[source,java]
+----
+include::{root}/src/main/java/com/vaadin/demo/component/grid/GridLazyColumnRendering.java[render,tags=snippet,indent=0,group=Flow]
+----
+endif::[]
+
+ifdef::react[]
+[source,tsx]
+----
+include::{root}/frontend/demo/component/grid/react/grid-lazy-column-rendering.tsx[render,tags=snippet,indent=0,group=React]
+----
+endif::[]
+--
+
+== Pagination
+
+In general, there are two approaches to presenting large data sets in grids:
+
+- *Infinite Scrolling* loads data incrementally as the user scrolls, providing a seamless browsing experience. It works well for exploratory browsing but can make locating specific items or returning to previous positions difficult.
+- *Pagination* divides data into discrete pages with navigation controls, making it easier to track position within a dataset and locate specific items. It provides better user orientation but requires additional navigation steps to view more content. It can also cause confusion about whether the grid's "Select All" action means a selection across _all pages_ or only on _this particular page_.
+
+By default, Vaadin Grid uses infinite scrolling with lazy loading, as demonstrated in the <<Lazy Loading>> section.
+
+While Vaadin Grid doesn't include built-in pagination controls, you can still implement manual pagination using other Vaadin components. The example below shows a custom pagination implementation that includes page size selection, navigation buttons, and page indicators.
+
+The implementation uses a grid with `allRowsVisible=true` (to disable scrolling) and a data provider that returns only items relevant to the currently selected page.
+
+[.example,themes="lumo,aura"]
+--
+
+ifdef::lit[]
+[source,typescript]
+----
+include::{root}/frontend/demo/component/grid/grid-manual-pagination.ts[render,tags=snippet,indent=0,group=Lit]
+----
+endif::[]
+
+ifdef::flow[]
+[source,java]
+----
+include::{root}/src/main/java/com/vaadin/demo/component/grid/GridManualPagination.java[render,tags=snippet,indent=0,group=Flow]
+----
+endif::[]
+
+ifdef::react[]
+[source,tsx]
+----
+include::{root}/frontend/demo/component/grid/react/grid-manual-pagination.tsx[render,tags=snippet,indent=0,group=React]
+----
+endif::[]
+--
+
+== Item Details
 
 Item details are expandable content areas that can be displayed below the regular content of a row. They can be used to display more information about an item. By default, an item's details are toggled by clicking on the item's row. Try clicking on one of the rows in the example here. Notice that when you do, the row is expanded to show the person's email address, telephone number, and home address. If you click on the row again, it's collapsed back to a single line.
 
@@ -173,7 +516,8 @@ endif::[]
 
 <<tooltips,Tooltips>> can be used as a lightweight alternative to the item details panel.
 
-=== Empty State
+
+== Empty State
 
 When there's no data available for the grid to display any rows, the space between the header and footer is left blank by default. You can use the empty state feature to provide a message or other content in this area to inform the user that there are no items to show.
 
@@ -202,7 +546,82 @@ include::{root}/frontend/demo/component/grid/react/grid-empty-state.tsx[render,t
 endif::[]
 --
 
-=== Tooltips
+
+
+
+
+== Context Menu
+
+You can use Context Menu to provide shortcuts for the user. It appears on a right-click by default. In a mobile browser, a long press opens the menu. In the example here, try right-clicking on one of the rows. You'll notice a box appears with a list of choices: Edit the row, delete it, email the person, or call them. If this example were fully configured, the latter two would open the related application (i.e., the default email program or a telephone application).
+
+Using a context menu shouldn't be the only way of accomplishing a task, though. The same functionality needs to be accessible elsewhere in the UI. See the documentation page on <<../context-menu#,Context Menu>> for more information.
+
+[.example,themes="lumo,aura"]
+--
+
+ifdef::lit[]
+[source,typescript]
+----
+
+include::{root}/frontend/demo/component/grid/grid-context-menu.ts[render,tags=snippet,indent=0,group=Lit]
+----
+endif::[]
+
+ifdef::flow[]
+[source,java]
+----
+include::{root}/src/main/java/com/vaadin/demo/component/grid/GridContextMenuExample.java[render,tags=snippet1,indent=0,group=Flow]
+
+...
+
+include::{root}/src/main/java/com/vaadin/demo/component/grid/GridContextMenuExample.java[render,tags=snippet2,indent=0,group=Flow]
+----
+endif::[]
+
+ifdef::react[]
+[source,tsx]
+----
+include::{root}/frontend/demo/component/grid/react/grid-context-menu.tsx[render,tags=snippet,indent=0,group=React]
+----
+endif::[]
+--
+
+[role="since:com.vaadin:vaadin@V25.4"]
+=== Items for the Clicked Column
+
+The menu items can also depend on the column that was right-clicked. In the example here, right-clicking an email address adds a [guilabel]*Send email* item to the menu, and right-clicking a phone number adds a [guilabel]*Call* item.
+
+In Flow, set the menu items with [methodname]`setDynamicContentProvider()`. It runs before the menu opens, and receives the clicked item and column. The column is `null` when the click isn't on one of the application's columns, for example on the selection column. The item is `null` when the click isn't on a row, for example on the header. Return `false` to keep the menu closed.
+
+In Lit and React, [methodname]`getEventContext()` returns the clicked column together with the item.
+
+[.example,themes="lumo,aura"]
+--
+
+ifdef::lit[]
+[source,typescript]
+----
+include::{root}/frontend/demo/component/grid/grid-context-menu-column.ts[render,tags=snippet,indent=0,group=Lit]
+----
+endif::[]
+
+ifdef::flow[]
+[source,java]
+----
+include::{root}/src/main/java/com/vaadin/demo/component/grid/GridContextMenuColumn.java[render,tags=snippet,indent=0,group=Flow]
+----
+endif::[]
+
+ifdef::react[]
+[source,tsx]
+----
+include::{root}/frontend/demo/component/grid/react/grid-context-menu-column.tsx[render,tags=snippet,indent=0,group=React]
+----
+endif::[]
+--
+
+
+== Tooltips
 
 Tooltips on cells can be useful in many situations: They can be used to give more details on the contents of a cell -- if an <<item-details,item details panel>> would be overkill or otherwise undesirable. They can show the full text of a cell if it's too long to fit feasibly into the cell itself -- if <<styling#wrap-cell-content,wrapping the cell contents>> is insufficient or otherwise undesirable. Or they can give textual explanations for non-text content, such as status icons.
 
@@ -237,7 +656,7 @@ endif::[]
 --
 
 [role="since:com.vaadin:vaadin@V25.0"]
-==== Markdown
+=== Markdown
 
 Cell tooltips can be configured to render their text content as Markdown. This allows using simple formatting such as bold or italic text in the string returned by the tooltip generator. By default, this feature is inactive and the tooltip content is rendered as plain text.
 
@@ -276,52 +695,35 @@ Using Markdown is discouraged if accessibility of the tooltip content is essenti
 See the <<../tooltip#,Tooltips>> documentation page for details on tooltip configuration.
 
 
-== Behavior
 
-=== Context Menu
+== Cell Focus
 
-You can use Context Menu to provide shortcuts for the user. It appears on a right-click by default. In a mobile browser, a long press opens the menu. In the example here, try right-clicking on one of the rows. You'll notice a box appears with a list of choices: Edit the row, delete it, email the person, or call them. If this example were fully configured, the latter two would open the related application (i.e., the default email program or a telephone application).
+Many of the explanations and examples above alluded to giving the focus to rows and cells. Cells can be focused by clicking on a cell, or with the keyboard. The following keyboard shortcuts are available with Grid:
 
-Using a context menu shouldn't be the only way of accomplishing a task, though. The same functionality needs to be accessible elsewhere in the UI. See the documentation page on <<../context-menu#,Context Menu>> for more information.
+[cols="1,5"]
+|===
+|Keys |Action
 
-[.example,themes="lumo,aura"]
---
+| kbd:[Tab]
+| Switches focus between sections of the grid (i.e., header, body, footer).
 
-ifdef::lit[]
-[source,typescript]
-----
+| kbd:[Left], kbd:[Up], kbd:[Right], and kbd:[Down] Arrow Keys
+| Moves focus between cells within a section of the grid.
 
-include::{root}/frontend/demo/component/grid/grid-context-menu.ts[render,tags=snippet,indent=0,group=Lit]
-----
-endif::[]
+| kbd:[Page Up]
+| Moves cell focus up by one page of visible rows.
 
-ifdef::flow[]
-[source,java]
-----
-include::{root}/src/main/java/com/vaadin/demo/component/grid/GridContextMenuExample.java[render,tags=snippet1,indent=0,group=Flow]
+| kbd:[Page Down]
+| Moves cell focus down by one page of visible rows.
 
-...
+| kbd:[Home]
+| Moves focus to the first cell in a row.
 
-include::{root}/src/main/java/com/vaadin/demo/component/grid/GridContextMenuExample.java[render,tags=snippet2,indent=0,group=Flow]
-----
-endif::[]
+| kbd:[End]
+| Moves focus to the last cell in a row.
+|===
 
-ifdef::react[]
-[source,tsx]
-----
-include::{root}/frontend/demo/component/grid/react/grid-context-menu.tsx[render,tags=snippet,indent=0,group=React]
-----
-endif::[]
---
-
-[role="since:com.vaadin:vaadin@V25.4"]
-==== Items for the Clicked Column
-
-The menu items can also depend on the column that was right-clicked. In the example here, right-clicking an email address adds a [guilabel]*Send email* item to the menu, and right-clicking a phone number adds a [guilabel]*Call* item.
-
-In Flow, set the menu items with [methodname]`setDynamicContentProvider()`. It runs before the menu opens, and receives the clicked item and column. The column is `null` when the click isn't on one of the application's columns, for example on the selection column. The item is `null` when the click isn't on a row, for example on the header. Return `false` to keep the menu closed.
-
-In Lit and React, [methodname]`getEventContext()` returns the clicked column together with the item.
+The cell focus event can be used to be notified when the user changes focus between cells. By default, the focus outline is only visible when using keyboard navigation. For illustrative purposes, the example below also uses custom styles to show the focus outline when clicking on cells. Try clicking on a cell. Notice how the cell is highlighted and notice the information shown at the bottom, the information provided about the event.
 
 [.example,themes="lumo,aura"]
 --
@@ -329,26 +731,33 @@ In Lit and React, [methodname]`getEventContext()` returns the clicked column tog
 ifdef::lit[]
 [source,typescript]
 ----
-include::{root}/frontend/demo/component/grid/grid-context-menu-column.ts[render,tags=snippet,indent=0,group=Lit]
+include::{root}/frontend/demo/component/grid/grid-cell-focus.ts[render,tags=snippet,indent=0,group=Lit]
 ----
 endif::[]
 
 ifdef::flow[]
 [source,java]
 ----
-include::{root}/src/main/java/com/vaadin/demo/component/grid/GridContextMenuColumn.java[render,tags=snippet,indent=0,group=Flow]
+include::{root}/src/main/java/com/vaadin/demo/component/grid/GridCellFocus.java[render,tags=snippet,indent=0,group=Flow]
 ----
 endif::[]
+
+[source,css]
+----
+include::{root}/frontend/themes/docs/grid-cell-focus.css[]
+----
+
 
 ifdef::react[]
 [source,tsx]
 ----
-include::{root}/frontend/demo/component/grid/react/grid-context-menu-column.tsx[render,tags=snippet,indent=0,group=React]
+include::{root}/frontend/demo/component/grid/react/grid-cell-focus.tsx[render,indent=0,group=React]
 ----
 endif::[]
 --
 
-=== Programmatic Scrolling
+
+== Programmatic Scrolling
 
 Grid allows programmatically scrolling to a specific row or column. This can be useful for example to scroll to a new or updated item, or to initialize the scroll position on page load when the grid's selected item is set through a URL parameter.
 
@@ -421,434 +830,6 @@ gridRef.current!.scrollToColumn(columnRef.current!);
 </Grid>
 ----
 --
-
-
-== Data
-
-=== Sorting
-
-Any column can be used for sorting the data displayed. Enable sorting to allow the user to sort items alphabetically, numerically, by date, or by some other method.
-
-The arrowhead symbols in the column header indicate the current sorting direction. When toggled, the direction cycles between ascending, descending, and none.
-
-[.example,themes="lumo,aura"]
---
-
-ifdef::lit[]
-[source,typescript]
-----
-include::{root}/frontend/demo/component/grid/grid-sorting.ts[render,tags=snippet,indent=0,group=Lit]
-----
-endif::[]
-
-ifdef::flow[]
-[source,java]
-----
-include::{root}/src/main/java/com/vaadin/demo/component/grid/GridSorting.java[render,tags=snippet,indent=0,group=Flow]
-----
-endif::[]
-
-ifdef::react[]
-[source,tsx]
-----
-include::{root}/frontend/demo/component/grid/react/grid-sorting.tsx[render,tags=snippet,indent=0,group=React]
-----
-endif::[]
---
-
-==== Sorting by Multiple Columns
-
-Multi-sort mode allows the Grid to be sorted by multiple columns simultaneously.
-
-In normal multi-sort mode, additional sorting columns are applied by clicking their headers.
-
-A separate multi-sort on shift-click mode combines single and multi-column sorting by adding more sorting columns only when the user holds the kbd:[Shift] key while clicking their headers.
-
-The order in which multi-sort columns (known as sorting criteria) are evaluated is determined by the multi-sort priority setting.
-
-[.example,themes="lumo,aura"]
---
-
-ifdef::lit[]
-[source,typescript]
-----
-include::{root}/frontend/demo/component/grid/grid-multisort.ts[render,tags=snippet,indent=0,group=Lit]
-----
-endif::[]
-
-ifdef::flow[]
-[source,java]
-----
-include::{root}/src/main/java/com/vaadin/demo/component/grid/GridMultiSort.java[render,tags=snippet,indent=0,group=Flow]
-----
-endif::[]
-
-ifdef::react[]
-[source,tsx]
-----
-include::{root}/frontend/demo/component/grid/react/grid-multisort.tsx[render,tags=snippet,indent=0,group=React]
-----
-endif::[]
---
-
-
-.Shift-Click Multi-Sorting Accessibility Issues
-[NOTE]
-The multi-sort on shift-click mode is not recommended for applications for which accessibility is important. This feature is unlikely to work well with assistive technologies, and the lack of visual affordance makes it difficult to discover for sighted users.
-
-==== Specifying Sort Property
-
-Columns with rich or custom content can be sorted by defining the property by which to sort. For example, in the table here there's a column containing the employees' first and last names, avatar images, and email addresses. By clicking on the heading for that column, it'll sort the data by their last names.
-
-[.example,themes="lumo,aura"]
---
-
-ifdef::lit[]
-[source,typescript]
-----
-include::{root}/frontend/demo/component/grid/grid-rich-content-sorting.ts[render,tags=snippet,indent=0,group=Lit]
-----
-endif::[]
-
-ifdef::flow[]
-[source,java]
-----
-include::{root}/src/main/java/com/vaadin/demo/component/grid/GridRichContentSorting.java[render,tags=snippet,indent=0,group=Flow]
-----
-endif::[]
-
-ifdef::react[]
-[source,tsx]
-----
-include::{root}/frontend/demo/component/grid/react/grid-rich-content-sorting.tsx[render,tags=snippet,indent=0,group=React]
-----
-endif::[]
-
-[source,css]
-----
-include::{root}/frontend/themes/docs/person-item.css[]
-----
-
---
-
-ifdef::flow[]
-In Flow, columns created from a value provider -- for example, `grid.addColumn(Person::getAge)` -- are sorted by the provided value when using in-memory data. Columns created with a renderer, such as [classname]`LitRenderer`, [classname]`ComponentRenderer`, or [classname]`NumberRenderer`, don't have a value to sort by. They don't sort items unless you define a comparator with [methodname]`setComparator()`. Similarly, a column that renders numbers as formatted strings sorts them alphabetically unless you define a comparator:
-
-[source,java]
-----
-grid.addColumn(item -> "Value: " + item.getValue())
-        .setComparator(Item::getValue)
-        .setHeader("Value");
-----
-
-Comparators apply only to in-memory data. With a lazy data provider, set a sort property on the column with [methodname]`setSortProperty()` instead, and apply it in the fetch callback, where it arrives in [methodname]`query.getSortOrders()`. See <<{articles}/flow/binding-data/data-provider#data-binding.data-provider.lazy-sorting,Lazy Data Binding>> for how to sort in the backend.
-endif::[]
-
-Sorting helps users find and examine data. Therefore, it's recommended to enable sorting for all applicable columns. An exception, though, would be when the order is an essential part of the data itself, such as with prioritized lists.
-
-==== Programmatic Sorting
-
-You can sort a Grid programmatically using the [methodname]`sort()` method with [classname]`GridSortOrder`. This is useful when you want to set an initial sort order or change the sorting based on application logic:
-
-[source,java]
-----
-Grid.Column<Person> nameColumn = grid.addColumn(Person::getLastName)
-        .setHeader("Last Name")
-        .setSortable(true);
-
-// Sort ascending by the name column
-grid.sort(GridSortOrder.asc(nameColumn).build());
-----
-
-To sort by multiple columns, use [methodname]`GridSortOrder.asc()` or [methodname]`GridSortOrder.desc()` and chain with [methodname]`thenAsc()` or [methodname]`thenDesc()`:
-
-[source,java]
-----
-grid.sort(GridSortOrder.asc(lastNameColumn)
-        .thenDesc(ageColumn)
-        .build());
-----
-
-.GridSortOrder vs. QuerySortOrder
-[NOTE]
-[classname]`GridSortOrder` is used with [methodname]`grid.sort()` and references Grid columns. Don't confuse it with [classname]`QuerySortOrder`, which is used in data provider callbacks and references property name strings. The Grid automatically translates between the two when fetching data.
-
-=== Filtering
-
-// Allow 'Arianna'
-pass:[<!-- vale Vale.Spelling = NO -->]
-
-Filtering allows the user to find a specific item or subset of items. You can add filters to Grid columns or use external filter fields.
-
-For instance, try typing `anna` in the input box for _Name_ below. When you're finished, the data shown is only people who have _anna_ in their name. That includes some with the names Anna and Annabelle, as well as some with Arianna and Brianna.
-
-pass:[<!-- vale Vaadin.Spelling = YES -->]
-
-[.example,themes="lumo,aura"]
---
-
-ifdef::lit[]
-[source,typescript]
-----
-include::{root}/frontend/demo/component/grid/grid-column-filtering.ts[render,tags=snippet,indent=0,group=Lit]
-----
-endif::[]
-
-ifdef::flow[]
-[source,java]
-----
-include::{root}/src/main/java/com/vaadin/demo/component/grid/GridColumnFiltering.java[render,tags=snippet1,indent=0,group=Flow]
-
-...
-
-include::{root}/src/main/java/com/vaadin/demo/component/grid/GridColumnFiltering.java[render,tags=snippet2,indent=0,group=Flow]
-----
-endif::[]
-
-ifdef::react[]
-[source,tsx]
-----
-include::{root}/frontend/demo/component/grid/react/grid-column-filtering.tsx[render,tags=snippet,indent=0,group=React]
-----
-endif::[]
---
-
-Place filters outside the grid when the filter is based on multiple columns, or when a bigger field or more complex filter UI is needed, one which wouldn't fit well in a column. In the example here, whatever you type in the search box can be matched against all of the columns. Type `Rheumatologist` in the search box. The results show only the rows with that profession.
-
-[.example,themes="lumo,aura"]
---
-
-ifdef::lit[]
-[source,typescript]
-----
-include::{root}/frontend/demo/component/grid/grid-external-filtering.ts[render,tags=snippet,indent=0,group=Lit]
-----
-endif::[]
-
-ifdef::flow[]
-[source,java]
-----
-include::{root}/src/main/java/com/vaadin/demo/component/grid/GridExternalFiltering.java[render,tags=snippet,indent=0,group=Flow]
-----
-endif::[]
-
-ifdef::react[]
-[source,tsx]
-----
-include::{root}/frontend/demo/component/grid/react/grid-external-filtering.tsx[render,tags=snippet,indent=0,group=React]
-----
-endif::[]
---
-
-=== Lazy Loading
-
-When you want to display a list of items that would be quite large to load entirely into memory, or you want to load items from a database, data providers can be used to provide lazy loading through pagination.
-
-The following example works like the earlier example, but it uses a data provider for lazy loading, sorting, and filtering items.
-
-[.example,themes="lumo,aura"]
---
-
-ifdef::lit[]
-[source,typescript]
-----
-include::{root}/frontend/demo/component/grid/grid-data-provider.ts[render,tags=snippet,indent=0,group=Lit]
-
-...
-
-include::{root}/frontend/demo/component/grid/grid-data-provider.ts[render,tags=snippet2,indent=0,group=Lit]
-----
-endif::[]
-
-ifdef::flow[]
-[source,java]
-----
-include::{root}/src/main/java/com/vaadin/demo/component/grid/GridDataProvider.java[render,tags=snippet,indent=0,group=Flow]
-----
-
-[source,java]
-----
-include::{root}/src/main/java/com/vaadin/demo/component/grid/PersonDataProvider.java[render,tags=snippet,indent=0,group=Flow]
-----
-endif::[]
-
-ifdef::react[]
-[source,tsx]
-----
-include::{root}/frontend/demo/component/grid/react/grid-data-provider.tsx[render,tags=snippet,indent=0,group=React]
-----
-[source,java]
-----
-include::{root}/src/main/java/com/vaadin/demo/component/grid/GridPersonService.java[render,tags=snippet,indent=0,group=React]
-----
-[source,java]
-----
-include::{root}/src/main/java/com/vaadin/demo/component/grid/GridPersonRepository.java[render,tags=snippet,indent=0,group=React]
-----
-endif::[]
-
---
-
-See the <<../grid/data-binding#custom-data-providers,Data Binding>> page for more information about data providers in Flow.
-
-==== Lazy Column Rendering
-
-Grids containing a large number of columns can sometimes exhibit performance issues. If many of the columns are typically outside the visible viewport, rendering performance can be optimized by using "lazy column rendering" mode.
-
-This mode enables virtual scrolling horizontally. It renders body cells only when their corresponding columns are inside the visible viewport.
-
-Lazy rendering should be used only with a large number of columns and performance is a high priority. For most use cases, though, the default "eager" mode is recommended.
-
-When considering whether to use the "lazy" mode, keep the following factors in mind:
-
-[unordered]
-Row Height:: When only a number of columns are visible at once, the height of a row can only be that of the highest cell currently visible on that row. Make sure each cell on a single row has the same height as all of the other cells on the row. Otherwise, users may notice jumpiness when horizontally scrolling the grid as lazily rendered cells with different heights are scrolled into view.
-Auto-Width Columns:: For columns that are initially outside the visible viewport, but still use auto-width, only the header content is taken into account when calculating the column width. This is because the body cells of the columns outside the viewport are not rendered initially.
-Screen Reader Compatibility:: Screen readers may not be able to associate the focused cells with the correct headers when only a subset of the body cells on a row is rendered.
-Keyboard Navigation:: Tabbing through focusable elements inside the grid body may not work as expected. This is because some of the columns that would include focusable elements in the body cells may be outside the visible viewport and thus not rendered.
-No Improvement If All Columns Visible:: The lazy column rendering mode can only improve the rendering performance when a significant portion of the columns are outside of the Grid's visible viewport. It has no effect on Grids in which all columns are visible without horizontal scrolling.
-
-[.example,themes="lumo,aura"]
---
-
-ifdef::lit[]
-[source,typescript]
-----
-include::{root}/frontend/demo/component/grid/grid-lazy-column-rendering.ts[render,tags=snippet,indent=0,group=Lit]
-----
-endif::[]
-
-ifdef::flow[]
-[source,java]
-----
-include::{root}/src/main/java/com/vaadin/demo/component/grid/GridLazyColumnRendering.java[render,tags=snippet,indent=0,group=Flow]
-----
-endif::[]
-
-ifdef::react[]
-[source,tsx]
-----
-include::{root}/frontend/demo/component/grid/react/grid-lazy-column-rendering.tsx[render,tags=snippet,indent=0,group=React]
-----
-endif::[]
---
-
-=== Pagination
-
-In general, there are two approaches to presenting large data sets in grids:
-
-- *Infinite Scrolling* loads data incrementally as the user scrolls, providing a seamless browsing experience. It works well for exploratory browsing but can make locating specific items or returning to previous positions difficult.
-- *Pagination* divides data into discrete pages with navigation controls, making it easier to track position within a dataset and locate specific items. It provides better user orientation but requires additional navigation steps to view more content. It can also cause confusion about whether the grid's "Select All" action means a selection across _all pages_ or only on _this particular page_.
-
-By default, Vaadin Grid uses infinite scrolling with lazy loading, as demonstrated in the <<Lazy Loading>> section.
-
-While Vaadin Grid doesn't include built-in pagination controls, you can still implement manual pagination using other Vaadin components. The example below shows a custom pagination implementation that includes page size selection, navigation buttons, and page indicators.
-
-The implementation uses a grid with `allRowsVisible=true` (to disable scrolling) and a data provider that returns only items relevant to the currently selected page.
-
-[.example,themes="lumo,aura"]
---
-
-ifdef::lit[]
-[source,typescript]
-----
-include::{root}/frontend/demo/component/grid/grid-manual-pagination.ts[render,tags=snippet,indent=0,group=Lit]
-----
-endif::[]
-
-ifdef::flow[]
-[source,java]
-----
-include::{root}/src/main/java/com/vaadin/demo/component/grid/GridManualPagination.java[render,tags=snippet,indent=0,group=Flow]
-----
-endif::[]
-
-ifdef::react[]
-[source,tsx]
-----
-include::{root}/frontend/demo/component/grid/react/grid-manual-pagination.tsx[render,tags=snippet,indent=0,group=React]
-----
-endif::[]
---
-
-
-== Accessibility
-
-=== Cell Focus
-
-Many of the explanations and examples above alluded to giving the focus to rows and cells. Cells can be focused by clicking on a cell, or with the keyboard. The following keyboard shortcuts are available with Grid:
-
-[cols="1,5"]
-|===
-|Keys |Action
-
-| kbd:[Tab]
-| Switches focus between sections of the grid (i.e., header, body, footer).
-
-| kbd:[Left], kbd:[Up], kbd:[Right], and kbd:[Down] Arrow Keys
-| Moves focus between cells within a section of the grid.
-
-| kbd:[Page Up]
-| Moves cell focus up by one page of visible rows.
-
-| kbd:[Page Down]
-| Moves cell focus down by one page of visible rows.
-
-| kbd:[Home]
-| Moves focus to the first cell in a row.
-
-| kbd:[End]
-| Moves focus to the last cell in a row.
-
-| kbd:[Ctrl+Home]
-| Moves focus to the first cell in a column.
-
-| kbd:[Ctrl+End]
-| Moves focus to the last cell in a column.
-
-| kbd:[Enter] or kbd:[F2]
-| Moves focus into the cell, to its first focusable element, such as a button or a text field.
-
-| kbd:[Esc] or kbd:[F2]
-| Moves focus from an element inside the cell back to the cell.
-
-| kbd:[Space]
-| Clicks the focused cell, or its first element, such as a selection checkbox.
-|===
-
-The cell focus event can be used to be notified when the user changes focus between cells. By default, the focus outline is only visible when using keyboard navigation. For illustrative purposes, the example below also uses custom styles to show the focus outline when clicking on cells. Try clicking on a cell. Notice how the cell is highlighted and notice the information shown at the bottom, the information provided about the event.
-
-[.example,themes="lumo,aura"]
---
-
-ifdef::lit[]
-[source,typescript]
-----
-include::{root}/frontend/demo/component/grid/grid-cell-focus.ts[render,tags=snippet,indent=0,group=Lit]
-----
-endif::[]
-
-ifdef::flow[]
-[source,java]
-----
-include::{root}/src/main/java/com/vaadin/demo/component/grid/GridCellFocus.java[render,tags=snippet,indent=0,group=Flow]
-----
-endif::[]
-
-[source,css]
-----
-include::{root}/frontend/themes/docs/grid-cell-focus.css[]
-----
-
-
-ifdef::react[]
-[source,tsx]
-----
-include::{root}/frontend/demo/component/grid/react/grid-cell-focus.tsx[render,indent=0,group=React]
-----
-endif::[]
---
-
 
 [role="since:com.vaadin:vaadin@V25.3"]
 == Internationalization (i18n)
@@ -928,19 +909,16 @@ endif::[]
 |Component |Usage Recommendation
 
 |<<../crud#,CRUD>>
-|Component for creating, displaying, updating, and deleting tabular data, with a ready-made editor form.
+|Component for creating, displaying, updating, and deleting tabular data.
 
 |<<../grid-pro#,Grid Pro>>
-|Component for showing and editing tabular data, with values edited directly in the cells.
+|Component for showing and editing tabular data.
 
 |<<../tree-grid#,Tree Grid>>
 |Component for showing hierarchical tabular data.
 
 |<<../list-box#,List Box>>
 |Lightweight component for lightweight, single-column lists.
-
-|<<../virtual-list#,Virtual List>>
-|Scrollable list with custom content for each item, without columns, headers, or sorting.
 |===
 
 ++++
