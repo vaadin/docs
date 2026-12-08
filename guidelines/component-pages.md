@@ -27,8 +27,102 @@ long to navigate; most components have only `index.adoc` and `styling.adoc`.
   `// end::description[]`. The components overview includes it, so it has to
   read well on its own.
 - Each feature is a section with a short explanation and a rendered example.
-- Common sections, where they apply: Validation, Accessibility,
-  Internationalization (i18n), Best Practices, and Related Components last.
+- The sections follow the page template below.
+
+## Page Template
+
+Every component page has the same sections in the same order, so that readers
+know where to look on any page. Leave out a section that doesn't apply, but
+don't rename it or move it. The sections marked _always_ are on every page.
+
+| Section                                                | Contents                                                                                                                                   |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| _Introduction_ (always)                                | The `description` paragraph and a basic example, under the page title without a heading of its own.                                      |
+| `== When to Use` (always)                              | When to choose the component, and which component to use instead in the cases it doesn't fit.                                            |
+| `== Anatomy`                                           | The parts and slots of the component. Leave it out for components with only one part, such as Button.                                    |
+| `== Basic Features`                                    | Input fields only: the shared basic features from `_input-field-common-features.adoc`.                                                    |
+| `== Content & Presentation`                            | Features that change what the component shows: icons, custom items, rendering, position and size.                                         |
+| `== Behavior`                                          | Features that change how the component reacts: opening, closing, selection, scrolling, server round trips.                               |
+| `== States`                                            | Disabled, read-only and other states.                                                                                                      |
+| `== Data`                                              | Features about the items or the value: data providers, lazy loading, sorting, filtering.                                                  |
+| `== Validation`                                        | Input fields only: the constraints, using the shared partial.                                                                             |
+| `== Accessibility` (always)                            | Keyboard interaction, focus, ARIA roles and accessible names. When the component needs nothing from the developer, say what it handles. |
+| `== Internationalization (i18n)`                       | The texts the component shows or announces, and how to translate them.                                                                    |
+| `== Usage Patterns`                                    | Common ways to use the component, possibly with other components. Link to the component's `recipes.adoc` here, when it has one.        |
+| `== Best Practices`                                    | Design guidance only: what to do and what to avoid.                                                                                        |
+| `== Related Components` (always)                       | A table of other components and when to use them instead.                                                                                 |
+
+Not every page follows the template yet. When you add a section to such a
+page, put it where it fits the page's current structure, and restructure the
+page in a pull request of its own.
+
+Styling is on the `styling.adoc` page, and the API is linked from the
+`page-links` front matter.
+
+The four feature groups -- Content & Presentation, Behavior, States and Data
+-- are level-2 headings, in this order, and each feature is a level-3 section
+under one of them. Use only the groups that the component has features for.
+Shift the headings of a partial included under a group with
+`leveloffset=+1`:
+
+```asciidoc
+== States
+
+include::{articles}/components/_input-field-common-features.adoc[tag=readonly-and-disabled,leveloffset=+1]
+```
+
+Mark a feature that only one framework has with a badge after its heading,
+such as `[badge-flow]#Flow#`, and put it in the group it belongs to. Don't
+collect such features in a section of their own, and don't write the framework
+into the heading text.
+
+Moving a section into a group keeps its anchor, because the anchor is derived
+from the heading text. When you rename a heading, update the cross references
+to its anchor.
+
+A new component page starts from this skeleton:
+
+```asciidoc
+= Component Name
+
+// tag::description[]
+One-sentence description of the component.
+// end::description[]
+
+[.example,themes="lumo,aura"]
+--
+(basic example)
+--
+
+
+== When to Use
+
+== Content & Presentation
+
+=== Feature
+
+== Behavior
+
+== States
+
+== Data
+
+== Accessibility
+
+== Usage Patterns
+
+== Best Practices
+
+== Related Components
+
+[cols="1,2"]
+|===
+|Component |Usage Recommendation
+
+|<<../other-component#,Other Component>>
+|When to use it instead.
+|===
+```
 
 ## Shared Partials
 

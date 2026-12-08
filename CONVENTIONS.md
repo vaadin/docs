@@ -193,6 +193,10 @@ shows.
 
 ## Component Pages
 
+Give a component's `index.adoc` the sections of the page template in
+`guidelines/component-pages.md`, in the same order and with the same names.
+Leave out a section that doesn't apply instead of renaming it.
+
 Include the shared text from `_input-field-common-features.adoc` and the other
 partials under `articles/components/` instead of rewriting it. See
 `guidelines/component-pages.md`.
