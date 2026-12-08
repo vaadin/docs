@@ -136,16 +136,20 @@ evalCalls.set("'The value for <b>' + this.x + '</b> is <b>' + this.y + '</b>'",
 
 The `strict` mode is a preview. An application runs under the policy when everything it uses works without `eval`. See <<#preview-limitations,Preview Limitations>> for the APIs that don't. For an application that such a limitation affects, use the approach described in <<#creating-random-nonce,Creating Random Nonce>> and <<#function-execution-eval-calls,Function Execution & Eval Calls>> to run under a strict policy.
 
-Set the parameter to `warn` to log every call in the application that wouldn't work under such a policy. Each log entry is a [classname]`ContentSecurityPolicyViolationException`, whose stack trace leads to the code that made the call.
+Set the parameter to `warn` to find what wouldn't work under such a policy, without Vaadin enforcing it. Vaadin logs every call in the application that wouldn't work under the policy. Each log entry is a [classname]`ContentSecurityPolicyViolationException`, whose stack trace leads to the code that made the call. Vaadin also sends the policy as a `Content-Security-Policy-Report-Only` header, in both production and development mode. The browser then reports in its console each thing that the policy would block, but still runs or loads it. This covers what the server can't see, such as an inline event handler, a call to `eval()` in a frontend file, or an image from another origin. The browser also reports each string that the server still sends, because the Flow client engine compiles it with `new Function()`. These are the calls that the server logs.
 
-Set the parameter to `strict` to have Vaadin send the policy. Vaadin sends it only in production mode. In development mode, Vaadin sends no `Content-Security-Policy` header. It adds no nonce to the page either, unless Spring Security sends a policy. See <<#spring-security,Spring Security>>. An API that sends JavaScript to the browser as a string, such as [methodname]`executeJs()` with a string expression, throws a [classname]`ContentSecurityPolicyViolationException` in both production and development mode. However, the browser doesn't block anything the policy wouldn't allow, such as a request to an external API or an image from another origin, until the application runs as a production build. Test a production build of the application under the policy before you rely on it.
+Set the parameter to `strict` to have Vaadin enforce the policy. An API that sends JavaScript to the browser as a string, such as [methodname]`executeJs()` with a string expression, throws a [classname]`ContentSecurityPolicyViolationException` in both production and development mode. Vaadin enforces the policy only in production mode, so that a source that the policy doesn't allow yet never breaks development. In development mode, Vaadin sends the policy as a `Content-Security-Policy-Report-Only` header, as in the `warn` mode. The browser then reports what the policy would block, such as a request to an external API or an image from another origin, but blocks it only in a production build. Test a production build of the application under the policy before you rely on it.
 
-In production mode, Vaadin generates a new nonce for every index HTML response. It puts the nonce on every `<script>` element and script preload link of the page. This includes the ones added by an [interfacename]`IndexHtmlRequestListener` or an `@Inline` annotation. Vaadin then sends a header such as:
+When Spring Security sends a policy, Vaadin sends no policy of its own, in any mode. See <<#spring-security,Spring Security>>.
+
+In the `warn` and `strict` modes, Vaadin generates a new nonce for every index HTML response. It puts the nonce on every `<script>` element and script preload link of the page. This includes the ones added by an [interfacename]`IndexHtmlRequestListener` or an `@Inline` annotation. Vaadin then sends a header such as the following. When the policy is report-only, the header is named `Content-Security-Policy-Report-Only` instead:
 
 [source]
 ----
 Content-Security-Policy: default-src 'self'; script-src 'nonce-...' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' data:; worker-src 'self'; object-src 'none'; base-uri 'self'
 ----
+
+In development mode, `connect-src` also allows `https://tools.vaadin.com` when usage statistics are enabled, because the browser sends them there.
 
 To allow a resource that the default policy doesn't, such as an external API the application calls, add an [interfacename]`IndexHtmlRequestListener` and add sources to the [classname]`ContentSecurityPolicy` of the response:
 
@@ -155,7 +159,7 @@ To allow a resource that the default policy doesn't, such as an external API the
 VaadinServiceInitListener contentSecurityPolicySources() {
     return event -> event.addIndexHtmlRequestListener(response -> {
         ContentSecurityPolicy policy = response.getContentSecurityPolicy();
-        // null unless contentSecurityPolicy is strict and Vaadin sends the policy
+        // null if contentSecurityPolicy is off, or if Spring Security sends the policy
         if (policy != null) {
             policy.addSources("connect-src", "https://api.example.com");
         }
@@ -167,7 +171,7 @@ The <<{articles}/components/map#content-security-policy,Map>> component is an ex
 
 When Spring Security sends the policy, the listener has no policy to change. Change the policy as described in <<#spring-security,Spring Security>> instead.
 
-The `data:` source in `connect-src` lets an [classname]`SvgIcon` load an icon from a `data:image/svg+xml` URL, because the browser fetches the source of the icon. It allows the page to read inline data, but not to run it as code. If a security scanner of the application reports it, and the application doesn't use `data:` URLs for icons, remove it by setting the directive again in the listener. Call it before any [methodname]`addSources()` call for `connect-src`, such as the one in the listener above, because [methodname]`setDirective()` replaces all the sources of the directive:
+The `data:` source in `connect-src` lets an [classname]`SvgIcon` load an icon from a `data:image/svg+xml` URL, because the browser fetches the source of the icon. It allows the page to read inline data, but not to run it as code. If a security scanner of the application reports it, and the application doesn't use `data:` URLs for icons, remove it by setting the directive again in the listener. Call it before any [methodname]`addSources()` call for `connect-src`, such as the one in the listener above, because [methodname]`setDirective()` replaces all the sources of the directive. This also removes `https://tools.vaadin.com` in development mode, so the browser reports each request that sends usage statistics in its console:
 
 [source,java]
 ----
@@ -179,7 +183,75 @@ if (policy != null) {
 
 Leave `script-src` unchanged: it holds the nonce and `'strict-dynamic'`, so replacing it blocks every script on the page, and host sources added to it are ignored by the browser. To load a script from another origin instead, add a `<script>` element to the document, which gets the nonce automatically.
 
-Setting the `Content-Security-Policy` header another way, such as from a servlet filter that runs before Vaadin or the listener in <<#creating-random-nonce,Creating Random Nonce>>, isn't compatible with this. In production mode, the request fails if the header is already set when the page is written. This way, the page is never sent without Vaadin's own policy. [since:com.vaadin:vaadin@V25.4]#A policy configured in Spring Security is the exception#: Vaadin then uses the nonce of that policy and sends no policy of its own. See <<#spring-security,Spring Security>>.
+Setting the `Content-Security-Policy` header another way, such as from a servlet filter that runs before Vaadin or the listener in <<#creating-random-nonce,Creating Random Nonce>>, isn't compatible with this. What happens when the response already has a `Content-Security-Policy` or a `Content-Security-Policy-Report-Only` header depends on how Vaadin sends its policy:
+
+- In the `strict` mode in production mode, the request fails if a `Content-Security-Policy` header is already set when the page is written. This way, the page is never sent without Vaadin's own policy. An existing `Content-Security-Policy-Report-Only` header is kept, and Vaadin still sends its enforced policy.
+- When Vaadin sends its policy as report-only, it leaves a `Content-Security-Policy` header of the application in place, and the browser enforces that header. Vaadin logs a warning once, because the `strict` mode in production mode refuses such a page. Vaadin still puts its own nonce on the scripts, so a nonce-based header of the application, such as the one of <<#creating-random-nonce,Creating Random Nonce>>, makes the browser block every script.
+- If the response already has a `Content-Security-Policy-Report-Only` header when Vaadin would send its policy as report-only, Vaadin sends no policy and puts no nonce on the scripts, and logs a warning once.
+
+[since:com.vaadin:vaadin@V25.4]#A policy configured in Spring Security is an exception to these cases#: Vaadin then uses the nonce of that policy and sends no policy of its own. See <<#spring-security,Spring Security>>.
+
+
+[[collecting-reports]]
+=== Collecting the Reports
+
+The browser shows what a report-only policy would block in its console. To also get the reports from the browsers of testers or users, add a `report-uri` directive with the URL of an endpoint of the application. Add it in the listener described above:
+
+[source,java]
+----
+ContentSecurityPolicy policy = response.getContentSecurityPolicy();
+if (policy != null) {
+    policy.setDirective("report-uri", "/csp-reports");
+}
+----
+
+The browser then sends a `POST` request with a JSON report to the endpoint for each violation. The request has the content type `application/csp-report`, so the endpoint has to accept it. The JSON converter of Spring doesn't read this content type, so a Spring MVC endpoint can take the body as text:
+
+[source,java]
+----
+@RestController
+class CspReportController {
+
+    @PostMapping(path = "/csp-reports", consumes = "application/csp-report")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void report(@RequestBody String report) {
+        // Log or store the report
+    }
+}
+----
+
+A `report-to` directive names an endpoint group instead, which the application declares in a `Reporting-Endpoints` response header. Set both in the same listener:
+
+[source,java]
+----
+response.getVaadinResponse().setHeader("Reporting-Endpoints",
+        "csp=\"/csp-reports\"");
+ContentSecurityPolicy policy = response.getContentSecurityPolicy();
+if (policy != null) {
+    policy.setDirective("report-to", "csp");
+}
+----
+
+Such an endpoint receives the content type `application/reports+json`, and a report can hold several violations. To use the same endpoint for both directives, have the controller above accept both content types:
+
+[source,java]
+----
+@PostMapping(path = "/csp-reports",
+        consumes = { "application/csp-report", "application/reports+json" })
+----
+
+Browsers send reports to a `report-to` endpoint only from a secure origin, such as one served over HTTPS or from `localhost`.
+
+With Spring Security, permit the endpoint for all requests, and exclude it from CSRF protection. The browser sends the reports without a CSRF token, so Spring Security refuses them with status 403 otherwise:
+
+[source,java]
+----
+http.authorizeHttpRequests(auth -> auth
+        .requestMatchers("/csp-reports").permitAll());
+http.csrf(csrf -> csrf.ignoringRequestMatchers("/csp-reports"));
+----
+
+When Spring Security sends the policy, add the directive in the Spring Security configuration instead. For a `report-to` directive, the listener still sets the `Reporting-Endpoints` header, since it does so outside the check for `null`. See <<#spring-security,Spring Security>>.
 
 
 [[preview-limitations]]
@@ -269,7 +341,7 @@ Only the add-on's maintainers can change the first form into the second.
 
 An application that uses Spring Security can configure the policy there. Spring Security then creates a nonce for each request and sends the policy. Vaadin puts that nonce on the scripts of the bootstrap page and sends no policy of its own.
 
-Use this together with the `strict` value of the `contentSecurityPolicy` parameter. With `off` or `warn`, the bootstrap page loads, but the browser blocks the JavaScript that the server sends as strings, such as the expression of [methodname]`executeJs()`.
+Enforce the policy only together with the `strict` value of the `contentSecurityPolicy` parameter. With `off` or `warn`, the bootstrap page loads, but an enforced policy makes the browser block the JavaScript that the server sends as strings, such as the expression of [methodname]`executeJs()`. In the `warn` mode, Vaadin doesn't send its report-only policy either, because Spring Security sends the policy. To have the browser report what the policy would block, send the policy of Spring Security as report-only, with [methodname]`reportOnly()` as described later in this section.
 
 Configure the policy with [methodname]`contentSecurityPolicy()` of [classname]`VaadinSecurityConfigurer`:
 
@@ -295,7 +367,7 @@ http.with(vaadin(), vaadin -> vaadin.contentSecurityPolicy(policy -> policy
 
 An [interfacename]`IndexHtmlRequestListener` can't change the policy in this case, because [methodname]`IndexHtmlResponse.getContentSecurityPolicy()` returns `null` when Vaadin doesn't send the policy.
 
-A second function sets the other options that Spring Security has for the policy, such as the requests that it's sent for:
+A second function sets the other options that Spring Security has for the policy, such as the requests that it's sent for. Put the changes to the policy and the options into one call, because a later call replaces both functions of an earlier one:
 
 [source,java]
 ----
@@ -305,14 +377,24 @@ http.with(vaadin(), vaadin -> vaadin.contentSecurityPolicy(policy -> {
 
 The request matcher must cover the routes of the application. A bootstrap page outside it is sent without a policy.
 
+In the `warn` mode, send the policy as report-only with [methodname]`reportOnly()`:
+
+[source,java]
+----
+http.with(vaadin(), vaadin -> vaadin.contentSecurityPolicy(policy -> policy
+        .addSources("connect-src", "https://api.example.com"),
+        config -> config.reportOnly()));
+----
+
+Remove [methodname]`reportOnly()` when you switch to the `strict` mode. Otherwise, the browser enforces nothing.
+
 Calling [methodname]`contentSecurityPolicy()` on [classname]`VaadinSecurityConfigurer` replaces a policy that the same filter chain configures with [methodname]`HttpSecurity.headers()`. If the application has disabled the headers of Spring Security for the filter chain, only the `Content-Security-Policy` header is added.
 
-Spring Security sends the policy in development mode too, and Vaadin puts the nonce on the scripts there as well. This differs from an application without Spring Security, where no policy is sent in development mode.
+Spring Security sends the policy in development mode too, and Vaadin puts the nonce on the scripts there as well. The browser enforces that policy in development mode, unless you set [methodname]`reportOnly()`. This differs from an application without Spring Security, where Vaadin sends its own policy as report-only in development mode.
 
-The application, the development tools and Copilot work with the policy in development mode. The browser blocks three things that they do, and reports each one in its console:
+The application, the development tools and Copilot work with the policy in development mode. The browser blocks two requests in development mode, and reports each one in its console:
 
-- With the Vite development server, the page doesn't reload by itself when its first script fails to load, for example while Vite is still starting. Reload the page by hand.
-- The Vaadin components don't collect usage statistics.
+- The Vaadin components don't send usage statistics, because they're sent to `https://tools.vaadin.com`. The policy that Vaadin sends itself allows this origin in `connect-src`, but the policy of Spring Security doesn't. To send the statistics in development mode, add the origin with `addSources("connect-src", "https://tools.vaadin.com")`. Spring Security sends the same policy in production mode, so the origin is then allowed there too.
 - The picture of the Vaadin account isn't shown in the development tools, because it's loaded from `vaadin.com`.
 
 
@@ -331,6 +413,8 @@ http.headers(headers -> headers.contentSecurityPolicy(policy -> policy
 http.with(vaadin(), vaadin -> {
 });
 ----
+
+In the `warn` mode, add [methodname]`reportOnly()` to the same policy, as in `headers.contentSecurityPolicy(policy -> policy.policyDirectives(...).reportOnly())`, so that the browser reports instead of blocks. Don't use [methodname]`VaadinSecurityConfigurer.contentSecurityPolicy()` for this, because it replaces the policy written here.
 
 
 ==== When the Page Isn't Protected
