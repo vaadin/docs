@@ -18,7 +18,7 @@ Component examples live in a package or directory named after the component:
 
 **Use compilable source files** (included via `include::{root}/`) when:
 - Code needs to be rendered as a **live, interactive demo** (uses `render` attribute)
-- Same example should be shown in **multiple frameworks** (Flow/Lit/React variants)
+- Same rendered example should be shown in **multiple frameworks** (Flow/Lit/React variants)
 - Code is **complex or long** (typically 30+ lines) and benefits from compilation testing
 - It's a **reusable reference implementation** for a component feature
 - Showing a **component feature** that needs a rendered example (articles/components/)

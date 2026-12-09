@@ -159,8 +159,8 @@ after a heading.
 
 ## Code Examples
 
-Show rendered examples, component examples, and examples with several
-framework variants from compiled source files under `src/main/java/com/vaadin/demo/`
+Show rendered examples, including component examples and examples with
+several framework variants, from compiled source files under `src/main/java/com/vaadin/demo/`
 and `frontend/demo/`, included with `include::{root}/…[render,tags=snippet,indent=0]`.
 Use inline code for short, conceptual or configuration snippets. See
 `guidelines/code-examples.md`.
