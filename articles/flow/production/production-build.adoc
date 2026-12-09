@@ -310,9 +310,16 @@ A production build scans for `Routes` and lazy loads the components used in the 
 
 With the pre-compiled production bundle, all components are eager loaded apart from the heavy components `Map`, `Charts`, `Spreadsheet` and `RichTextEditor`.
 
-.Loading Components
-[NOTE]
-Any components that are loaded using reflection should be named on the `Route` class using `@Uses` so that they're collected.
+[[classes-the-build-doesnt-reach]]
+==== Classes the Build Doesn't Reach
+
+The production build follows the class references in the bytecode, starting from the routes, layouts and other entry points, and collects the components that it finds. It doesn't know which class implements an interface at runtime. A class isn't collected when it's only reached in one of these ways:
+
+- Through reflection, for example with `Class.forName()`
+- As the implementation of an interface or a superclass that the reached code refers to, such as a Spring bean or a factory that's injected through its interface
+- From configuration, for example a class name read from a property
+
+Name the component itself, or the components that such a class creates, with [annotationname]`@Uses` on a class that the build does reach, such as the `Route` or layout that shows them. The build then collects them.
 
 .Uses Example
 [source,java]
@@ -332,6 +339,41 @@ public class MyView extends Div {
     }
 }
 ----
+
+The same applies to a component that a route gets from an injected factory. The route refers only to the factory interface, so the build doesn't collect the components that the implementation creates:
+
+.Component Created by an Injected Factory
+[source,java]
+----
+public interface Part {
+    Component create();
+}
+
+@SpringComponent
+public class ComboPart implements Part {
+    @Override
+    public Component create() {
+        return new ComboBox<String>("Version");
+    }
+}
+
+@Route("")
+@Uses(ComboBox.class)
+public class MainView extends Div {
+    public MainView(Part part) {
+        add(part.create());
+    }
+}
+----
+
+The pre-compiled production bundle contains all components, so the problem stays hidden while the application uses that bundle. It appears once the build creates an application bundle, for example after adding an [annotationname]`@JsModule` or an npm package. The component then doesn't render in production mode, and the server logs an error that names the component class and the file that the bundle is missing. The build itself doesn't report it.
+
+To find a missing component before it reaches production:
+
+. Create a production build with `mvn clean package -Dvaadin.force.production.build=true`. Add `-Pproduction` when the project runs the `build-frontend` goal in a `production` profile, as shown in <<#enabling-production-builds,Enabling Production Builds>>.
+. Start the packaged application, for example with `java -jar target/*.jar` for a Spring Boot JAR.
+. Check that the log says `Vaadin is running in production mode`. The error is logged only in production mode.
+. Open the views that show the component, and check the server log for the error.
 
 
 === Eager Loading
