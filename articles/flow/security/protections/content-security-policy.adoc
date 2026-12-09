@@ -341,7 +341,7 @@ Only the add-on's maintainers can change the first form into the second.
 
 An application that uses Spring Security can configure the policy there. Spring Security then creates a nonce for each request and sends the policy. Vaadin puts that nonce on the scripts of the bootstrap page and sends no policy of its own.
 
-Enforce the policy only together with the `strict` value of the `contentSecurityPolicy` parameter. With `off` or `warn`, the bootstrap page loads, but an enforced policy makes the browser block the JavaScript that the server sends as strings, such as the expression of [methodname]`executeJs()`. In the `warn` mode, Vaadin doesn't send its report-only policy either, because Spring Security sends the policy. To have the browser report what the policy would block, send the policy of Spring Security as report-only, with [methodname]`reportOnly()` as described later in this section.
+An enforced policy works only together with the `strict` value of the `contentSecurityPolicy` parameter. With `off` or `warn`, the bootstrap page loads, but an enforced policy makes the browser block the JavaScript that the server sends as strings, such as the expression of [methodname]`executeJs()`. Vaadin doesn't send its report-only policy in the `warn` mode either, because Spring Security sends the policy. The policy configured with [classname]`VaadinSecurityConfigurer` follows the parameter, as described below. A policy written in Spring Security has to be sent as report-only with [methodname]`reportOnly()` in the `warn` mode.
 
 Configure the policy with [methodname]`contentSecurityPolicy()` of [classname]`VaadinSecurityConfigurer`:
 
@@ -377,22 +377,17 @@ http.with(vaadin(), vaadin -> vaadin.contentSecurityPolicy(policy -> {
 
 The request matcher must cover the routes of the application. A bootstrap page outside it is sent without a policy.
 
-In the `warn` mode, send the policy as report-only with [methodname]`reportOnly()`:
+Spring Security enforces the policy, with a `Content-Security-Policy` header, only in production mode with the `strict` value of the `contentSecurityPolicy` parameter. In development mode, and with `warn` or `off`, it sends the policy as a `Content-Security-Policy-Report-Only` header, as Vaadin does with its own policy. The browser then reports what the policy would block, but doesn't block it. With `off`, Vaadin also logs a warning when the filter chain is built. When the filter chain is built before Vaadin knows whether it runs in production mode, as in a WAR deployment, the policy of the `strict` mode is enforced, in development mode too.
 
-[source,java]
-----
-http.with(vaadin(), vaadin -> vaadin.contentSecurityPolicy(policy -> policy
-        .addSources("connect-src", "https://api.example.com"),
-        config -> config.reportOnly()));
-----
+Set the `contentSecurityPolicy` parameter as a `vaadin.*` property or a context parameter. [classname]`VaadinSecurityConfigurer` doesn't read an init parameter of a Vaadin servlet.
 
-Remove [methodname]`reportOnly()` when you switch to the `strict` mode. Otherwise, the browser enforces nothing.
+The second function can make an enforced policy report-only with [methodname]`reportOnly()`. It can't enforce a policy that's sent as report-only.
 
 Calling [methodname]`contentSecurityPolicy()` on [classname]`VaadinSecurityConfigurer` replaces a policy that the same filter chain configures with [methodname]`HttpSecurity.headers()`. If the application has disabled the headers of Spring Security for the filter chain, only the `Content-Security-Policy` header is added.
 
-Spring Security sends the policy in development mode too, and Vaadin puts the nonce on the scripts there as well. The browser enforces that policy in development mode, unless you set [methodname]`reportOnly()`. This differs from an application without Spring Security, where Vaadin sends its own policy as report-only in development mode.
+Spring Security sends the policy in development mode too, and Vaadin puts the nonce on the scripts there as well. A policy written in Spring Security, as described in the next section, is enforced in development mode unless it's report-only.
 
-The application, the development tools and Copilot work with the policy in development mode. The browser blocks two requests in development mode, and reports each one in its console:
+The application, the development tools and Copilot work with the policy in development mode. An enforced policy blocks two requests in development mode, and the browser reports each one in its console:
 
 - The Vaadin components don't send usage statistics, because they're sent to `https://tools.vaadin.com`. The policy that Vaadin sends itself allows this origin in `connect-src`, but the policy of Spring Security doesn't. To send the statistics in development mode, add the origin with `addSources("connect-src", "https://tools.vaadin.com")`. Spring Security sends the same policy in production mode, so the origin is then allowed there too.
 - The picture of the Vaadin account isn't shown in the development tools, because it's loaded from `vaadin.com`.
