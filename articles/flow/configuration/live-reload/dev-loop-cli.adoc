@@ -71,7 +71,7 @@ To install one, download a JBRSDK build for your operating system and architectu
 +
 Among those, it chooses a JetBrains Runtime over any other JDK, as long as the runtime meets the Java version the project needs.
 * *Maven*, as a wrapper next to your application or `mvn` on the path.
-* *Access to HotswapAgent while installing*, the Java agent that the dev loop runs on. The install goal gets it from the Maven repositories of the build, once per machine. After that, nothing in the loop needs the network again.
+* *Access to HotswapAgent while installing*, the Java agent that the dev loop runs on. The install goal gets it from the Maven repositories of the build, once per machine. After that, the loop needs no network.
 * *The `com.vaadin:vaadin-dev` dependency*, declared optional so it can never reach a production build. Generated starters already declare it:
 +
 [source,xml]
@@ -102,16 +102,16 @@ It writes the CLI into [filename]`.vaadin/` (with `.ps1` and `.cmd` launchers fo
 
 The goal also puts HotswapAgent into [filename]`~/.vaadin/devloop`. It resolves the agent like any other Maven artifact, so the local Maven repository and the mirrors and proxies in the Maven settings apply to it. If the resolution fails, or the resolved jar doesn't match the pinned checksum, the goal downloads the jar from Maven Central directly instead.
 
-The agent is provisioned here, rather than by the first `.vaadin/vaadin-dev start`, so that an image built with network access can be developed in without it -- a container or a sandboxed agent environment would otherwise install cleanly and then fail to start the loop at all. The jar is checksum-verified against a pinned version, lands outside the project, and serves every application on the machine, so it's provisioned once and never again.
+The agent is provisioned here rather than by the first `.vaadin/vaadin-dev start`. That way, an image built with network access can be developed in without it. Otherwise, a container or a sandboxed agent environment would install cleanly but fail to start the loop. The jar is checksum-verified against a pinned version, lands outside the project, and serves every application on the machine, so it's provisioned once and never again.
 
-If the machine running the goal has no network, install the project files alone:
+If the goal can reach neither the Maven repositories of the build nor Maven Central, install the project files alone:
 
 [source,bash]
 ----
 mvn vaadin:install-dev-cli -Dvaadin.devcli.skipHotswapAgent=true
 ----
 
-That gives up the guarantee the provisioning exists for: the first `start` then downloads the agent itself and needs the network to do it. That download goes to Maven Central directly, without the mirrors and proxies of the Maven settings. Copying the HotswapAgent jar of the pinned version from Maven Central into [filename]`~/.vaadin/devloop/` by hand works too -- whatever is there is checksum-verified either way.
+That gives up the guarantee the provisioning exists for: the first `start` then downloads the agent itself and needs the network to do it. That download goes to Maven Central directly, without the mirrors and proxies of the Maven settings. You can also copy the jar into [filename]`~/.vaadin/devloop/` by hand. Use the `org.hotswapagent:hotswap-agent` artifact of the pinned version from Maven Central, and keep its file name, [filename]`hotswap-agent-<version>.jar`. When the agent is missing, the dev loop logs the pinned version and the address it downloads the jar from. Whatever is in the folder is checksum-verified either way.
 
 An agent that reads the installed skills learns the cycle, the commands, and how to interpret every outcome. Two things the skills expect but don't install: a browser automation tool such as a Playwright MCP server, and the Vaadin MCP server.
 
