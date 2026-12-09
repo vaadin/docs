@@ -39,6 +39,13 @@ that readers recognize it and the anchors are predictable. Before you add a
 section, check how the other component pages name the feature, such as Size,
 Position or Disabled Items.
 
+### Framework-Specific Features
+
+Mark a feature that only one framework has with a badge at the end of its
+heading: `=== Lazy Content [badge-flow]#Flow#`, or `[badge-react]#React#` for
+React. Do not write "(Flow)" in the heading text. The badge gives the heading
+the same `-flow` anchor suffix as the text would.
+
 ## Shared Partials
 
 Features that several components share are written once, in partials under
