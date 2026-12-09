@@ -281,6 +281,123 @@ endif::[]
 --
 
 
+== Form Submission
+
+Instead of <<#handle-the-login-event,handling the login event>>, both the basic Login component and the modal overlay can send the credentials to a path in a `POST` request. Set the path as the action:
+
+[.example]
+--
+ifdef::lit[]
+[source,html]
+----
+<source-info group="Lit"></source-info>
+<vaadin-login-form action="login"></vaadin-login-form>
+----
+endif::[]
+
+ifdef::flow[]
+[source,java]
+----
+<source-info group="Flow"></source-info>
+LoginForm loginForm = new LoginForm();
+loginForm.setAction("login");
+----
+endif::[]
+
+ifdef::react[]
+[source,tsx]
+----
+<source-info group="React"></source-info>
+<LoginForm action="login" />
+----
+endif::[]
+--
+
+The server has to handle the `POST` request at that path, for example as the login processing URL of Spring Security's form login. See <<{articles}/flow/security/spring/setup#,Setting Up Spring Security>>.
+
+In Lit and React, the login event is still fired, and calling [methodname]`preventDefault()` on it prevents the `POST` request.
+
+.Login Listeners and Actions in Flow
+[IMPORTANT]
+In Flow, don't combine an action with a login listener. The `POST` request loads a new page, so the login event can reach a UI that no longer exists.
+
+
+=== Cross-Site Request Forgery (CSRF) Tokens
+
+If the page contains the following meta tags with a CSRF token, the token is automatically included in a form `POST` request:
+
+[source,html]
+----
+<meta name="_csrf_parameter" content="_csrf">
+<meta name="_csrf" content="71dac59f-34ee-4b31-b478-2891cbd0c55d">
+----
+
+This token is submitted as `_csrf=71dac59f-34ee-4b31-b478-2891cbd0c55d`, that is, using the `_csrf_parameter` content as the variable name and the `_csrf` content as the value.
+
+
+== Forgotten Password
+
+When the user clicks the "Forgot password" button, the component fires an event. Listen for it to show instructions for password recovery:
+
+[.example]
+--
+ifdef::lit[]
+[source,html]
+----
+<source-info group="Lit"></source-info>
+<vaadin-login-form @forgot-password=${this.showRecoveryInstructions}></vaadin-login-form>
+----
+endif::[]
+
+ifdef::flow[]
+[source,java]
+----
+<source-info group="Flow"></source-info>
+LoginForm loginForm = new LoginForm();
+loginForm.addForgotPasswordListener(event -> showRecoveryInstructions());
+----
+endif::[]
+
+ifdef::react[]
+[source,tsx]
+----
+<source-info group="React"></source-info>
+<LoginForm onForgotPassword={showRecoveryInstructions} />
+----
+endif::[]
+--
+
+The "Forgot password" button is shown by default, and can be hidden:
+
+[.example]
+--
+ifdef::lit[]
+[source,html]
+----
+<source-info group="Lit"></source-info>
+<vaadin-login-form no-forgot-password></vaadin-login-form>
+----
+endif::[]
+
+ifdef::flow[]
+[source,java]
+----
+<source-info group="Flow"></source-info>
+LoginForm loginForm = new LoginForm();
+loginForm.setForgotPasswordButtonVisible(false);
+----
+endif::[]
+
+ifdef::react[]
+[source,tsx]
+----
+<source-info group="React"></source-info>
+<LoginForm noForgotPassword />
+----
+endif::[]
+--
+
+
 == Validation
 
 Login shows an error message when authentication fails. The error message includes a title in addition to the message. It's displayed directly below the title of the form.
@@ -311,6 +428,10 @@ endif::[]
 --
 
 The error message is customizable using internationalization. It should contain instructions on how to resolve the problem.
+
+.Showing the Error Re-Enables the Form
+[NOTE]
+Showing the error message re-enables the form for another attempt. If you don't show one, call [methodname]`setEnabled(true)` on the component in Flow, or set the `disabled` property to `false` in Lit and React.
 
 More information can be provided to the user, for example, by linking to a page with helpful material or by displaying contact information.
 
@@ -439,36 +560,6 @@ This property is hidden unless its value is explicitly set.
 |-
 
 |===
-
-
-== Technical
-
-=== Handling Events
-
-
-==== Login Event
-
-You can add a listener to log-in events or define an action for which a `POST` request is fired. From the event, you can prevent the `POST` request.
-
-The log-in button is disabled when clicked, to prevent multiple submissions. To restore it, call [methodname]`component.setEnabled(true)`.
-
-
-==== Forgotten Password
-
-You can add an event listener, which gives you the opportunity to provide your users with instructions for password recovery.
-
-
-==== Cross-Site Request Forgery (CSRF) Tokens
-
-If the page contains the following meta tags with a CSRF token, the token is automatically included in a form `POST` request:
-
-[source,html]
-----
-<meta name="_csrf_parameter" content="_csrf">
-<meta name="_csrf" content="71dac59f-34ee-4b31-b478-2891cbd0c55d">
-----
-
-This token is submitted as `_csrf=71dac59f-34ee-4b31-b478-2891cbd0c55d`, that is, using the `_csrf_parameter` content as the variable name and the `_csrf` content as the value.
 
 
 [discussion-id]`B6AA0496-4D82-4C93-B8FB-64148FF9C88C`

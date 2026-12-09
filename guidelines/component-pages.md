@@ -45,7 +45,7 @@ don't rename it or move it. The sections marked _always_ are on every page.
 | `== Behavior`                                          | Features that change how the component reacts: opening, closing, selection, scrolling, server round trips.                               |
 | `== States`                                            | Disabled, read-only and other states.                                                                                                      |
 | `== Data`                                              | Features about the items or the value: data providers, lazy loading, sorting, filtering.                                                  |
-| `== Validation`                                        | Input fields only: the constraints, using the shared partial.                                                                             |
+| `== Validation`                                        | Input fields only: the constraints, using the shared partial. It is a feature section, after the feature groups.                       |
 | `== Accessibility` (always)                            | Keyboard interaction, focus, ARIA roles and accessible names. When the component needs nothing from the developer, say what it handles. |
 | `== Internationalization (i18n)`                       | The texts the component shows or announces, and how to translate them.                                                                    |
 | `== Usage Patterns`                                    | Common ways to use the component, possibly with other components. Link to the component's `recipes.adoc` here, when it has one.        |
@@ -124,6 +124,13 @@ One-sentence description of the component.
 |When to use it instead.
 |===
 ```
+
+### Shared Feature Headings
+
+Give a feature that several components have the same heading on each page, so
+that readers recognize it and the anchors are predictable. Before you add a
+section, check how the other component pages name the feature, such as Size,
+Position or Disabled Items.
 
 ## Shared Partials
 
