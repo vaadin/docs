@@ -29,8 +29,17 @@ long to navigate; most components have only `index.adoc` and `styling.adoc`.
 - Each main feature is a section with a short explanation, and a rendered
   example where the reader needs to see or try the result. See
   [Sizing a Feature's Documentation](#sizing-a-features-documentation).
-- Common sections, where they apply: Validation, Accessibility,
-  Internationalization (i18n), Best Practices, and Related Components last.
+- The common sections follow the feature sections, in this order:
+  Accessibility, Internationalization (i18n), Usage Patterns, Best Practices
+  and Related Components. A page uses only the sections that apply to it.
+  Validation is a feature section, not one of the common sections.
+
+### Shared Feature Headings
+
+Give a feature that several components have the same heading on each page, so
+that readers recognize it and the anchors are predictable. Before you add a
+section, check how the other component pages name the feature, such as Size,
+Position or Disabled Items.
 
 ## Shared Partials
 
@@ -68,7 +77,8 @@ Give a feature as much documentation as a reader needs to use it, and no more.
   the section it belongs to. Add a rendered example only when the reader needs
   to see or try the result.
 - **Follow the sibling components.** Before you add a section, check how other
-  component pages document the same feature, and match them.
+  component pages document the same feature, and match them. Use the same
+  heading, as in [Shared Feature Headings](#shared-feature-headings).
 - **Extend before adding.** Search for a page or section that already covers
   the topic, and add to it instead of writing a new one.
 - **Show the simplest API first.** Show a convenience constructor or shorthand

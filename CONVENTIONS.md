@@ -104,6 +104,8 @@ Update the cross references to the old page in the same change. When you move,
 split or rename a section, update the path, the anchor and the label of every
 cross reference to it. A heading without an explicit `[[id]]` takes its anchor
 from its text.
+When something outside the documentation, such as a product repository, links
+to the old anchor, keep it with an inline anchor: `== [[old-anchor]]New Heading`.
 
 ## Writing
 
