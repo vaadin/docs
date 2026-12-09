@@ -1,20 +1,61 @@
 ---
 title: Styling
 page-title: How to style templates in Vaadin applications
-description: How to add component-specific scoped styles directly in the static styles template property.
-meta-description: Learn how to add component-specific scoped styles directly in the static styles template property in your Vaadin application.
+description: How the theme and application stylesheets apply to client-side templates, and how to add scoped styles to them.
+meta-description: Learn how Vaadin themes and stylesheets apply to client-side Lit templates, when to render them into light DOM, and how to add scoped shadow DOM styles.
 order: 7
 ---
 
 
 = Styling Templates
 
-Since client-side templates are Web Components, their content is inside the shadow DOM. By design, the shadow DOM defines a local style scope that's isolated from global styles. See <<{articles}/styling/advanced/shadow-dom-styling#,Shadow DOM Styling>> for more information.
+Client-side templates are web components that render their content into shadow DOM by default. The shadow DOM defines a local style scope that's isolated from the document. The Vaadin theme and your application stylesheets are loaded into the document, so their rules don't apply to the content of the template. Vaadin components in the template get only the values inherited through CSS custom properties, and look partially styled with the Aura theme. See <<{articles}/styling/advanced/shadow-dom#,Styling Components Inside Shadow DOM>> for what reaches the shadow DOM, and why.
 
-You can add component-specific scoped styles directly in the static `styles` template property.
+
+== Rendering into Light DOM
+
+To have the theme and your application stylesheets apply to the content of a template, render the template into light DOM instead. Return the template element itself from [methodname]`createRenderRoot()`:
+
+[source,typescript]
+----
+import { html, LitElement } from 'lit';
+
+class MyView extends LitElement {
+  // tag::snippet[]
+  protected override createRenderRoot() {
+    return this;
+  }
+  // end::snippet[]
+
+  render() {
+    return html`
+      <h2 class="my-view-title">My view title</h2>
+    `;
+  }
+}
+
+customElements.define('my-view', MyView);
+----
+
+Elements mapped with the [annotationname]`@Id` annotation work the same way in a template rendered into light DOM. Style the content of the template in your application stylesheet, scoped with the tag name of the template:
+
+[source,css]
+----
+my-view .my-view-title {
+  font-weight: bold;
+  border-bottom: 1px solid gray;
+}
+----
+
+Render templates that contain Vaadin components into light DOM. Use shadow DOM only for templates that need slots or style encapsulation, as described in <<{articles}/styling/advanced/shadow-dom#recommended-structure,Recommended Structure>>.
+
+
+== Scoped Styles in Shadow DOM
+
+For a template that renders into shadow DOM, add its styles to the static `styles` property. These styles apply only inside the template:
 
 .`my-view.ts`
-[source,javascript]
+[source,typescript]
 ----
 import { css, html, LitElement } from 'lit';
 
@@ -44,12 +85,15 @@ class MyView extends LitElement {
 customElements.define('my-view', MyView);
 ----
 
-To have your <<{articles}/styling/application-theme#, Application Theme>> applied inside a client-side template, use the `applyTheme()` utility function, like this:
+
+== Applying a Theme Folder
+
+If your application loads a theme folder with the deprecated [annotationname]`@Theme` annotation, you can apply that theme inside the shadow DOM of a template with the [methodname]`applyTheme()` function. This function isn't available for stylesheets loaded with [annotationname]`@StyleSheet`.
 
 .`my-view.ts`
-[source,javascript]
+[source,typescript]
 ----
-import { css, html, LitElement } from 'lit';
+import { html, LitElement } from 'lit';
 // tag::snippet[]
 import { applyTheme } from 'Frontend/generated/theme';
 // end::snippet[]
@@ -73,30 +117,5 @@ class MyView extends LitElement {
 
 customElements.define('my-view', MyView);
 ----
-
-If you want to avoid using shadow DOM in your template, create it like this instead:
-
-[source,typescript]
-----
-import { css, html, LitElement } from 'lit';
-
-class MyView extends LitElement {
-  // tag::snippet[]
-  protected override createRenderRoot() {
-    return this;
-  }
-  // end::snippet[]
-
-  render() {
-    return html`
-      <h2 class="my-view-title">My view title</h2>
-    `;
-  }
-}
-
-customElements.define('my-view', MyView);
-----
-
-A template without shadow DOM allows your application theme to affect the elements inside the template.
 
 [discussion-id]`42AE001F-6D1F-456E-B072-27B883C19920`
