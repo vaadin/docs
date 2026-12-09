@@ -78,7 +78,9 @@ into the heading text.
 
 Moving a section into a group keeps its anchor, because the anchor is derived
 from the heading text. When you rename a heading, update the cross references
-to its anchor. The text of a badge becomes part of the derived anchor, so give a
+to its anchor, and keep the old anchor when something outside the
+documentation links to it (see
+[Information Architecture](information-architecture.md#moving-content-between-sections)). The text of a badge becomes part of the derived anchor, so give a
 heading with a badge an explicit ID, such as `[#download-on-click]`.
 
 A new component page starts from this skeleton:
