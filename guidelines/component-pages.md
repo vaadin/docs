@@ -27,6 +27,9 @@ long to navigate; most components have only `index.adoc` and `styling.adoc`.
   `// end::description[]`. The components overview includes it, so it has to
   read well on its own.
 - Each feature is a section with a short explanation and a rendered example.
+- A component made of distinct parts, such as Details, Dialog or Card, describes
+  them in an Anatomy section before the feature sections: one sentence that
+  names the parts, then a subsection for each part.
 - The common sections follow the feature sections, in this order:
   Accessibility, Internationalization (i18n), Usage Patterns, Best Practices
   and Related Components. A page uses only the sections that apply to it.
