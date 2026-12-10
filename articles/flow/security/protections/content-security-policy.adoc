@@ -14,7 +14,7 @@ A https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP[Content Security Policy]
 [[required-settings]]
 == Required Settings
 
-Vaadin Flow needs the settings `script-src 'unsafe-inline' 'unsafe-eval'` and `style-src 'unsafe-inline'`. The bootstrap page starts the Flow client engine -- the part of the framework that runs in the browser -- with an inline script. The engine then runs the JavaScript expressions that the server sends, such as those of [methodname]`executeJs()` and of event data expressions, by constructing functions from them, which is what `unsafe-eval` permits. A strict policy needs neither in `script-src`, as described in <<#built-in-strict-csp,Built-in Strict Content Security Policy>>.
+Without the `strict` mode, Vaadin Flow needs the settings `script-src 'unsafe-inline' 'unsafe-eval'` and `style-src 'unsafe-inline'`. The bootstrap page starts the Flow client engine -- the part of the framework that runs in the browser -- with an inline script. The engine then runs the JavaScript expressions that the server sends, such as those of [methodname]`executeJs()` and of event data expressions, by constructing functions from them, which is what `unsafe-eval` permits. A strict policy needs neither in `script-src`, as described in <<#built-in-strict-csp,Built-in Strict Content Security Policy>>.
 
 
 [[vaadin-strict-csp]]
@@ -30,7 +30,7 @@ A strict Content Security Policy runs only the scripts that carry a nonce, a ran
 
 [since:com.vaadin:vaadin@V25.4]#With the `contentSecurityPolicy` configuration parameter, Vaadin sends a strict, nonce-based policy itself, without `'unsafe-inline'` and `'unsafe-eval'` in `script-src`.# See <<{articles}/flow/configuration/properties#,Configuration Properties>> for how to set the parameter.
 
-An application runs under the policy when everything it uses works without `eval`. See <<#limitations,Limitations>> for the APIs that don't. An application that such a limitation affects can't use the `strict` mode until the call is replaced.
+An application runs under the policy when everything it uses works without `eval`. See <<#limitations,Limitations>> for the APIs that don't. An application that uses such an API can't use the `strict` mode until the call is replaced.
 
 Set the parameter to `warn` to find what wouldn't work under such a policy, without Vaadin enforcing it. Vaadin logs every call in the application that wouldn't work under the policy. Each log entry is a [classname]`ContentSecurityPolicyViolationException`, whose stack trace leads to the code that made the call. Vaadin also sends the policy as a `Content-Security-Policy-Report-Only` header, in both production and development mode. The browser then reports in its console each thing that the policy would block, but still runs or loads it. This covers what the server can't see, such as an inline event handler, a call to `eval()` in a frontend file, or an image from another origin. The browser also reports each string that the server still sends, because the Flow client engine compiles it with `new Function()`. These are the calls that the server logs.
 
@@ -155,7 +155,8 @@ When Spring Security sends the policy, add the directive in the Spring Security 
 
 The `strict` mode has the following limitations:
 
-- A chart option that takes a JavaScript function as a string, such as [methodname]`Tooltip.setFormatter()`, throws a [classname]`ContentSecurityPolicyViolationException`. Use a format string or a [interfacename]`ChartFunction` instead, as described in <<{articles}/components/charts/configuration#charts.configuration.csp,Chart Functions Under a Strict Content Security Policy>>.
+- Every API that sends JavaScript to the browser as a string throws a [classname]`ContentSecurityPolicyViolationException`, such as [methodname]`executeJs()` with a string expression, [methodname]`LitRenderer.of(String)`, and [methodname]`MenuItemBase.executeJsWhenAttached()`. See the <<{articles}/building-apps/security/strict-content-security-policy#replace-string-javascript,table in the migration guide>> for what to use instead of each one.
+- A chart option that takes a JavaScript function as a string, such as [methodname]`Tooltip.setFormatter()`, throws the same exception. Use a format string or a [interfacename]`ChartFunction` instead, as described in <<{articles}/components/charts/configuration#charts.configuration.csp,Chart Functions Under a Strict Content Security Policy>>.
 - An add-on that calls a string-based JavaScript API throws the same exception. For the APIs listed in <<#declaring-fallbacks-for-add-ons,Declaring Fallbacks for Add-on JavaScript Strings>>, the application can declare the string as a fallback instead. Run the application with `warn` first to see which of its add-ons are affected.
 - The policy keeps `'unsafe-inline'` in `style-src`, because UI components add styles to the page while the application runs.
 
