@@ -27,6 +27,9 @@ long to navigate; most components have only `index.adoc` and `styling.adoc`.
   `// end::description[]`. The components overview includes it, so it has to
   read well on its own.
 - Each feature is a section with a short explanation and a rendered example.
+- A component made of distinct parts, such as Details, Dialog or Card, describes
+  them in an Anatomy section before the feature sections. The section opens by
+  naming the parts, and has a subsection for each part that needs explaining.
 - The common sections follow the feature sections, in this order:
   Accessibility, Internationalization (i18n), Usage Patterns, Best Practices
   and Related Components. A page uses only the sections that apply to it.
@@ -38,6 +41,13 @@ Give a feature that several components have the same heading on each page, so
 that readers recognize it and the anchors are predictable. Before you add a
 section, check how the other component pages name the feature, such as Size,
 Position or Disabled Items.
+
+### Framework-Specific Features
+
+Mark a feature that only one framework has with a badge at the end of its
+heading: `=== Lazy Content [badge-flow]#Flow#`, or `[badge-react]#React#` for
+React. Do not write "(Flow)" in the heading text. The badge gives the heading
+the same `-flow` anchor suffix as the text would.
 
 ## Shared Partials
 
