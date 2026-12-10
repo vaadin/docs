@@ -45,10 +45,9 @@ Position or Disabled Items.
 ### Keyboard Usage
 
 List the keys that operate a component in a `=== Keyboard Usage` subsection
-of `== Accessibility`, as on the PDF Viewer page. Put the keys in a table with
-the header row `| Keys | Action`, keys in the first column. Write each key
-with the `kbd` macro. For the Escape key, follow the
-[word list](../articles/contributing/docs/word-list.adoc): `kbd:[Esc]`.
+of `== Accessibility`. Put the keys in a table with the header row
+`| Keys | Action`, keys in the first column. Write each key with the `kbd`
+macro.
 
 ```asciidoc
 === Keyboard Usage
