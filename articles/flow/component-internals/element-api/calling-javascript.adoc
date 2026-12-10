@@ -191,6 +191,12 @@ public interface SearchResultJs extends HighlightMethods {
 <3> Sees `scrollToMatch`, but not `highlight`.
 ====
 
+Code that later calls rely on, such as the connector that a component sets up, is usually called through an interface that extends [interfacename]`JsModuleInvokers` (see <<{articles}/flow/advanced/browser-access#module-loading,When the Modules Load>>). Such an interface:
+
+- is called through [methodname]`Page.executeModuleJs(Class)`
+- names its module with a [annotationname]`@JsDefinitionImport` that imports no names
+- annotates the element parameter of its setup method with [annotationname]`@OptionalElement`, so the setup runs before the other calls of the element. The call is then sent while the element is hidden, so it must carry no component data (see <<{articles}/flow/advanced/browser-access#call-owner,Calls Owned by an Element>>).
+
 The imported names are given to the expression as parameters, so each one has to be a JavaScript identifier that isn't a reserved word, such as `default` or `this`, and not `$0`, `$1`, &hellip;, which name the arguments of the call, or `$executionContext`, which Flow reserves. A name can be declared only once by the imports of an interface. Because the expression runs in a function of its own, `arguments` inside it holds the imported values rather than the arguments of the call; use `$0`, `$1`, &hellip; instead.
 
 The annotation applies to an interface whose methods are called through a definition that extends [interfacename]`JsInvokers` or [interfacename]`JsModuleInvokers`: the definition itself or an interface it extends. The imports only reach the methods that the annotated interface declares itself, so an interface that declares no method of its own, such as a definition that only inherits its methods, is refused; annotate the interface that declares the methods instead. The annotation is also refused on a [interfacename]`JsSnippets` interface, whose functions don't get imports, and on an interface annotated with [annotationname]`@JsStringFallback`, since a string expression can't name anything from a module. On a class, the annotation stops the build with an error that names the class. An optimized production build checks only the classes that the application reaches, as it does for definitions.

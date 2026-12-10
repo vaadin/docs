@@ -116,6 +116,8 @@ For JavaScript that works on a particular element rather than on the page as a w
 
 The JavaScript runs on nothing in particular, since page-level JavaScript works with global browser APIs, where the JavaScript of [methodname]`Element.executeJs(Class)` runs on the element it was obtained from. A method that declares a return value answers with a [classname]`PendingJavaScriptResult`, or with a [classname]`JavaScriptResult` with a type argument, the same way a declaration on an element does (see <</flow/component-internals/element-api/calling-javascript#typed-results,Typed Results>>).
 
+A method can still take an element as an argument. Its first [classname]`Element`, other [classname]`Node`, or [classname]`Component` parameter without [annotationname]`@OptionalElement` is then the owner of the call, and the call is handled like one made on that element (see <<#call-owner,Calls Owned by an Element>>).
+
 .Opening the browser's print dialog
 [example]
 ====
@@ -173,7 +175,7 @@ The browser prints the whole page by default. To print only part of it, add a cl
 @JsDefinitionImport(from = "./my-chart.js")
 public interface MyChartConnector extends JsModuleInvokers {
 
-    void init(Element chart);
+    void init(@OptionalElement Element chart);
 }
 ----
 
@@ -187,7 +189,7 @@ chart.addAttachListener(event -> event.getUI().getPage()
 
 `this` is the namespace object of the module, the same as `import * as module` gives in JavaScript, so it has the named exports of the module. A default export is reached as `this.default`. The namespace object can't be changed: setting a property on it throws a JavaScript `TypeError`. The interface can import more modules by name, with more [annotationname]`@JsDefinitionImport` annotations that set `defaultExport`, `namespace`, or `exports`. For example, `@JsDefinitionImport(from = "./chart-format.js", exports = "formatLabel")` lets a method annotated with `@JsExpression("this.setLabelFormatter($0, formatLabel)")` use `formatLabel`. See <<{articles}/flow/component-internals/element-api/calling-javascript#importing-module-exports,Importing Module Exports>> for the attributes, how the `from` path resolves, and what happens when the build can't find a module, including the one that's `this`.
 
-No element is involved in the call, so pass one as an argument where the JavaScript needs it, as `init()` does above. The element arrives as `null` when it isn't attached at the time the call is sent. Making the call from an attach listener, as the example does, avoids that. A method that can still be called while the element is detached guards against it with [annotationname]`@JsExpression`, such as `@JsExpression("if ($0) this.init($0)")`.
+The call doesn't run on an element, so pass one as an argument where the JavaScript needs it, as `init()` does above. Its element parameter is annotated with [annotationname]`@OptionalElement`, so the call installs the connector before the other calls of the chart. In exchange, the element arrives as `null` when it isn't attached at the time the call is sent. Making the call from an attach listener, as the example does, avoids that. How the element argument affects when the call is sent is described in <<#call-owner,Calls Owned by an Element>>.
 
 Imports aren't inherited: an inherited method's module is the one named by the interface that declares the method, not by the interface it's called through. Each interface that declares methods of the definition, including one the definition only extends, needs its own [annotationname]`@JsDefinitionImport` without names. An interface that declares no methods of its own, such as a definition that only inherits them, must not have any [annotationname]`@JsDefinitionImport`.
 
@@ -196,16 +198,58 @@ An interface extends only one of [interfacename]`JsInvokers`, [interfacename]`Js
 [[module-loading]]
 ==== When the Modules Load
 
-The modules that a [interfacename]`JsModuleInvokers` interface imports are loaded with the views that use the interface, the same way as the modules of any other definition (see <<{articles}/flow/component-internals/element-api/calling-javascript#module-reachability,Loading the Modules with the Views>>). So a call doesn't wait for its modules, and its JavaScript runs before the JavaScript of calls made after it in the same round trip. This matters for connector code, which sets up an element that later calls rely on.
+The modules that a [interfacename]`JsModuleInvokers` interface imports are loaded with the views that use the interface, the same way as the modules of any other definition (see <<{articles}/flow/component-internals/element-api/calling-javascript#module-reachability,Loading the Modules with the Views>>). So a call doesn't wait for its modules. A call without an owner runs before the calls made after it in the same round trip, and a call with an owner runs in the order of the calls of its element (see <<#call-owner,Calls Owned by an Element>>). This matters for connector code, which sets up an element that later calls rely on.
 
 In a production build that optimizes the bundle, a call fails with an error that names the module when no view that reaches the interface has been loaded. A [annotationname]`@JsModule` of a component that no shown view reaches has the same problem. See <<{articles}/flow/component-internals/element-api/calling-javascript#module-reachability,Loading the Modules with the Views>> for how the build finds the views, and how to fix it with [annotationname]`@Uses`.
 
 A few cases still run out of order. Neither is specific to this interface:
 
-- A call made with [methodname]`Element.executeJs(Class)` before the module call in the same round trip still runs after it, since element calls are queued when the response is written, while page calls are queued when they're made. To reset an element and then set it up through a module, do the reset in an earlier round trip, or through the page.
+- A call made with [methodname]`Element.executeJs(Class)` before a module call without an owner in the same round trip still runs after it, since element calls are queued when the response is written, while page calls without an owner are queued when they're made. To reset an element and then set it up through a module, do the reset in an earlier round trip, or through the page with its element parameter annotated with [annotationname]`@OptionalElement`.
 - The browser waits for the chunks it needs before it runs the calls of a response. If a chunk takes longer than the <<{articles}/flow/configuration/properties#,`maxMessageSuspendTimeout`>> setting, a newer message from the server can be handled first.
 
 A [annotationname]`@JsModule` on the interface only loads a module for its side effects. The calls don't get anything from it.
+
+
+[[call-owner]]
+[role="since:com.vaadin:vaadin@V25.4"]
+=== Calls Owned by an Element
+
+This applies to both [methodname]`Page.executeJs(Class)` and [methodname]`Page.executeModuleJs(Class)`. The owner of the call is the first [classname]`Element`, other [classname]`Node`, or [classname]`Component` parameter that isn't annotated with [annotationname]`@OptionalElement`. Annotating the method itself with [annotationname]`@OptionalElement` gives its calls no owner at all. Otherwise, a method with more than one such parameter without the annotation is refused, since the owner of a call would be ambiguous.
+
+A call that has an owner is handled like a call made on the owner with [methodname]`Element.executeJs(Class)`:
+
+- It's held on the server while the owner isn't attached or isn't visible. So a call for a hidden component doesn't send the data it carries to the browser.
+- It's queued when the response is written, in the order the calls of the owner were made. So it runs after the page calls without an owner that are made in the same round trip, even the ones made after it.
+- If the owner is detached before the response is written, the call waits until the owner is attached again. Once queued, it's discarded if the owner is detached.
+
+Whether a call survives a detach thus depends on whether a response was written in between. So don't rely on the calls made before the owner was detached: set the owner up again when it's attached. Calls that waited for the owner are queued ahead of the owner's calls made by attach listeners. To keep a setup call first, annotate its element parameter with [annotationname]`@OptionalElement`.
+
+A call without an owner is queued when it's made, and sent with the next response. That's the case for a method without element parameters, for a method annotated with [annotationname]`@OptionalElement`, and for a method whose element parameters are all annotated with it. An element that doesn't own the call arrives as `null` when it isn't attached at the time the call is sent. A method that can be called while that element is detached guards against it with [annotationname]`@JsExpression`, such as `@JsExpression("if ($0) this.init($0)")`.
+
+Annotate the element parameter of a setup call with [annotationname]`@OptionalElement` when it has to run before the other calls of the element, as `init()` does in the <<#calling-a-module,connector example>>. Installing a connector is such a call. The call then runs ahead of the calls of the element made in the same round trip, and of the calls that waited for the element to be attached again. It's also sent while the element is hidden, so it must carry only the element and settings, never component data.
+
+.A call owned by one element that also passes another
+[source,java]
+----
+@JsDefinition
+@JsDefinitionImport(from = "./my-chart.js")
+public interface MyChartConnector extends JsModuleInvokers {
+
+    // Held while the chart is hidden, since it carries the chart data
+    void setData(Element chart, ArrayNode data);
+
+    // Held while the chart is hidden, whatever state the legend is in.
+    // The legend arrives as null when it isn't attached.
+    @JsExpression("if ($1) this.linkLegend($0, $1)")
+    void linkLegend(Element chart, @OptionalElement Element legend);
+}
+----
+
+Only a parameter whose type is [classname]`Element`, [classname]`Node`, or [classname]`Component`, or a subtype of one, can own a call. An element passed through a parameter of another type, such as `Object` or [interfacename]`HasElement`, never owns a call. Neither does one inside an array, a collection, or a variadic parameter. Neither does an element captured by a snippet or a [classname]`JsFunction` argument. Such an element is sent to the browser even while it's hidden.
+
+The order described here is the order in which calls are queued. A call doesn't wait for the modules of its interface, so the browser runs the calls in that order, except in the cases listed in <<#module-loading,When the Modules Load>>.
+
+With [methodname]`Element.executeJs(Class)`, the element always owns its calls. An interface with a method annotated with [annotationname]`@OptionalElement` is refused there, and the annotation has no effect on a parameter.
 
 
 === Running a JavaScript Expression
