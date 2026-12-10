@@ -42,6 +42,25 @@ that readers recognize it and the anchors are predictable. Before you add a
 section, check how the other component pages name the feature, such as Size,
 Position or Disabled Items.
 
+### Keyboard Usage
+
+List the keys that operate a component in a `=== Keyboard Usage` subsection
+of `== Accessibility`, as on the PDF Viewer page. Put the keys in a table with
+the header row `| Keys | Action`, keys in the first column. Write each key
+with the `kbd` macro, and the Escape key as `kbd:[Esc]`, also in running text.
+
+```asciidoc
+=== Keyboard Usage
+
+[cols="1,2"]
+|===
+| Keys | Action
+
+|kbd:[Home]
+|Collapses the primary content area.
+|===
+```
+
 ### Framework-Specific Features
 
 Mark a feature that only one framework has with a badge at the end of its
