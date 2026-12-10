@@ -4,15 +4,11 @@ page-title: How to migrate a Vaadin application to a strict CSP | Vaadin
 description: Find and replace the code that doesn't work under a strict Content Security Policy, in applications and add-ons.
 meta-description: Migrate a Vaadin application or add-on to a strict, nonce-based Content Security Policy. Find the affected calls with the warn mode and replace them.
 order: 6
-section-nav: badge-preview
 ---
 
 
 = [since:com.vaadin:vaadin@V25.4]#Migrate to a Strict Content Security Policy#
 :toclevels: 2
-
-:preview-feature: The strict Content Security Policy mode
-include::{articles}/_preview-banner.adoc[opts=optional]
 
 A strict Content Security Policy lets the browser run only the scripts that the server marked with a nonce, and blocks JavaScript that's compiled from a string. Vaadin sends such a policy itself when the `contentSecurityPolicy` configuration parameter is `strict`. See <<{articles}/flow/security/protections/content-security-policy#built-in-strict-csp,Built-in Strict Content Security Policy>> for the policy it sends.
 
@@ -25,6 +21,8 @@ Code that sends JavaScript to the browser as a string, such as [methodname]`exec
 . <<#switch-to-strict,Switch to the strict mode>>, and test a production build.
 
 If you maintain an add-on, see <<#make-add-ons-compatible,Make Add-Ons Compatible>>.
+
+If the application already sends a strict policy itself, with its own nonce listener and a script that overrides the [classname]`Function` constructor and `eval()`, the `strict` mode replaces both. See <<#allow-external-resources,Allow External Resources>> for when to remove them.
 
 
 [[find-the-calls]]
@@ -41,7 +39,8 @@ Without Spring Boot, set `contentSecurityPolicy` as described in <<{articles}/fl
 
 The `warn` mode sends the policy as a `Content-Security-Policy-Report-Only` header, so that the browser reports what it would block. Before the run, check whether the application already sends a policy of its own:
 
-- If the application configures the policy in Spring Security, Vaadin sends no report-only policy. Send the policy of Spring Security as report-only for the `warn` run, as described in <<{articles}/flow/security/protections/content-security-policy#spring-security,Spring Security>>. The policy is then not enforced until you remove [methodname]`reportOnly()` in the change that switches to `strict`.
+- If the application configures the policy with [methodname]`VaadinSecurityConfigurer.contentSecurityPolicy()`, Spring Security sends it as report-only in the `warn` mode, and Vaadin sends no policy of its own. Set the parameter as the `vaadin.contentSecurityPolicy` property, for example in [filename]`application.properties` or as a system property. You can also set it as a `<context-param>` named `contentSecurityPolicy` in [filename]`web.xml`. The configurer doesn't read a servlet init parameter. With the parameter set only there, it treats the mode as `off`, keeps the policy report-only also in the `strict` mode, and logs a warning that the mode is `off`.
+- If the application writes the policy itself with [methodname]`HttpSecurity.headers()`, Vaadin sends no policy of its own either. Send that policy as report-only for the `warn` run, as described in <<{articles}/flow/security/protections/content-security-policy#spring-security,Spring Security>>. It's then not enforced until you remove [methodname]`reportOnly()` in the change that switches to `strict`.
 - If the application already sends a `Content-Security-Policy-Report-Only` header, Vaadin doesn't send its own, and logs a warning. For the `warn` run, remove the code that sets it.
 - If the application sends its own nonce-based `Content-Security-Policy` header, remove it before the run, as described in <<#allow-external-resources,Allow External Resources>>. Vaadin puts its own nonce on the scripts, so the browser would block every script.
 - If the application sends another `Content-Security-Policy` header, such as from a servlet filter, you can keep it for the run. Vaadin sends its report-only policy next to it, and logs a warning about it. The browser still enforces that header, so what it blocks shows up in the console as errors, next to the reports of Vaadin's policy.
@@ -119,7 +118,7 @@ The following APIs work under a strict policy without changes:
 - The `filter` of [annotationname]`@DomEvent` and the values of [annotationname]`@EventData`, which the build puts into the bundle
 - The built-in renderers of Grid and other UI components, such as [classname]`LocalDateRenderer` and [classname]`ComponentRenderer`, unless a subclass overrides [methodname]`getTemplateExpression()`
 
-A production build that optimizes the bundle, which is the default, only includes the [annotationname]`@DomEvent` classes and the [annotationname]`@JsDefinition` interfaces that it reaches from the routes of the application. If you use one of them only through reflection, name it in [annotationname]`@Uses` on a class that the build reaches.
+A production build that optimizes the bundle, which is the default, only includes the [annotationname]`@DomEvent` classes and the [annotationname]`@JsDefinition` interfaces that it reaches from the routes of the application. If you use one of them only through reflection, name it in [annotationname]`@Uses` on a class that the build reaches. For a definition that imports a module with [annotationname]`@JsDefinitionImport`, put [annotationname]`@Uses` on a class that a view reaches, see <<{articles}/flow/component-internals/element-api/calling-javascript#module-reachability,Loading the Modules with the Views>>.
 
 
 [[replace-a-call-to-executejs]]
@@ -241,7 +240,9 @@ public interface MyChartJs extends JsInvokers {
 getElement().executeJs(MyChartJs.class).init(options);
 ----
 
-The module is loaded by the first call that needs it. Every call waits for the module, even once it's loaded, so its JavaScript runs after the calls that follow it in the same round trip. When later calls depend on it, such as calls to a connector that the first call sets up, declare the functions in an interface that extends [interfacename]`JsModuleInvokers` instead. Its modules are loaded with the views that use it, or at startup in development mode, so its calls usually run in order. A call made before any view that uses the interface has been shown still waits for the module. In the JavaScript, the module is `this`, and a method without [annotationname]`@JsExpression` calls the function of the module with the same name:
+The module is loaded with the views that use the interface, the same way as a [annotationname]`@JsModule` of a component, or at startup in development mode. So the call doesn't wait for the module. In a production build that optimizes the bundle, a call made when no view that reaches the interface has been loaded fails with an error that names the module. See <<{articles}/flow/component-internals/element-api/calling-javascript#module-reachability,Loading the Modules with the Views>> for how to fix that with [annotationname]`@Uses`. In development mode, an import added while the application runs needs a restart of the application. Until then, the call fails.
+
+To call the functions of the module without an expression for each, declare them in an interface that extends [interfacename]`JsModuleInvokers` instead. In the JavaScript, the module is `this`, and a method without [annotationname]`@JsExpression` calls the function of the module with the same name:
 
 [source,java]
 ----
@@ -263,7 +264,7 @@ addAttachListener(event -> event.getUI().getPage()
 
 An [classname]`Element` parameter without [annotationname]`@OptionalElement` makes the call wait while that element is hidden or detached, and the call then runs in the order of the element's own calls. The annotation keeps the setup call ahead of them. An annotated element arrives as `null` when it isn't attached when Vaadin sends the call. That's why the example makes the call when the component is attached. Because of the annotation, the call is also sent while the component is hidden, so pass only the element and settings in it, never component data. See <<{articles}/flow/advanced/browser-access#call-owner,Calls Owned by an Element>> for the details.
 
-The module doesn't need a [annotationname]`@JsModule` any more, so you can remove it. Keep it only if the module has to run code at startup, before the first call.
+The module doesn't need a [annotationname]`@JsModule` any more, so you can remove it: the import loads it with the views that use the interface, as the [annotationname]`@JsModule` did.
 
 A path starting with `./` is resolved like the path of a [annotationname]`@JsModule`. The build fails when it can't find the file. See <<{articles}/flow/component-internals/element-api/calling-javascript#importing-module-exports,Importing Module Exports>> for the details.
 
@@ -363,7 +364,7 @@ In a production build, an error in the browser console doesn't name the add-on. 
 
 Under the `strict` mode, a string that isn't covered throws an exception where the add-on sends it. If that's in the constructor of a view, the whole view fails to open, not only the component of the add-on.
 
-Until the add-on is fixed, the application can't use the `strict` mode. It can still run under a strict policy with the manual approach: it sends the policy itself as in <<{articles}/flow/security/protections/content-security-policy#creating-random-nonce,Creating Random Nonce>>, and overrides the [classname]`Function` constructor and `eval()` as in <<{articles}/flow/security/protections/content-security-policy#function-execution-eval-calls,the section after it>>. The overrides map every string that the browser would compile to a function collected in advance. This includes [classname]`LitRenderer` templates, chart options, and calls to `eval()` in frontend files. Like a fallback, they can't map strings built from changing values, and they don't cover inline event handler attributes.
+Until the add-on is fixed, the application can't use the `strict` mode.
 
 
 [[allow-external-resources]]
@@ -391,7 +392,7 @@ Directives of your own, such as `frame-ancestors` or `upgrade-insecure-requests`
 
 Vaadin has to be the only code that sets the `Content-Security-Policy` header of the page, unless the policy comes from Spring Security. Remove any other code that sets it, such as a servlet filter, or a listener that adds a nonce to the page itself, and move its directives into the listener. In the `strict` mode in production mode, the request fails if the header is already set when Vaadin writes the page. In the `warn` mode, Vaadin sends its policy as report-only, leaves the header of the other code in place, and logs a warning about it. When to remove the other code depends on its policy:
 
-- A nonce-based policy, such as a listener that adds a nonce to the page: remove it before any `warn` run in which the application sends the header. The <<{articles}/flow/security/protections/content-security-policy#creating-random-nonce,manual nonce listener>> only sends it in production mode. Remove it in any case in the change that switches to `strict`. Vaadin puts its own nonce on the scripts, so the browser would block every script. The application then enforces no policy until you switch to `strict`.
+- A nonce-based policy, such as a listener that adds a nonce to the page: remove it before any `warn` run in which the application sends the header. If the listener skips development mode, a `warn` run in development mode works with it in place. Remove it in any case in the change that switches to `strict`. Vaadin puts its own nonce on the scripts, so the browser would block every script. The application then enforces no policy until you switch to `strict`.
 - Any other policy, such as one from a servlet filter: remove it in the same change that switches to `strict`. Otherwise, a build that's deployed in between enforces no policy at all. Until then, the log shows the warning about the existing header.
 
 If the application configures a policy in Spring Security, Vaadin puts the nonce of Spring Security on the scripts of the page, and sends no policy of its own. The directives stay in the Spring Security configuration, and the policy there has to allow what Vaadin needs, such as `'nonce-{nonce}'` in `script-src`.
@@ -405,19 +406,11 @@ http.with(vaadin(), vaadin -> vaadin.contentSecurityPolicy(policy -> policy
         .setDirective("frame-ancestors", "'self'")));
 ----
 
-In the `warn` mode, Vaadin sends no report-only policy either. For the `warn` run, pass [methodname]`reportOnly()` as the second function of the same call, so that the browser reports instead of blocks:
-
-[source,java]
-----
-http.with(vaadin(), vaadin -> vaadin.contentSecurityPolicy(policy -> policy
-        .addSources("img-src", "https://cdn.example.com")
-        .setDirective("frame-ancestors", "'self'"),
-        config -> config.reportOnly()));
-----
+Spring Security sends this policy as report-only in the `warn` mode, so that the browser reports instead of blocks. It enforces the policy in production mode once you switch to the `strict` mode. In a <<{articles}/flow/security/protections/content-security-policy#spring-security-war,WAR deployment>>, the policy of the `strict` mode can be enforced in development mode too.
 
 See <<{articles}/flow/security/protections/content-security-policy#spring-security,Spring Security>>.
 
-The `strict` mode replaces the <<{articles}/flow/security/protections/content-security-policy#creating-random-nonce,manual nonce>> and the <<{articles}/flow/security/protections/content-security-policy#function-execution-eval-calls,manual overrides of the `Function` constructor and `eval()`>>. If your application uses them, remove the nonce listener as described in the list above. Remove the script with the overrides when you switch.
+The `strict` mode replaces a nonce listener of the application and a script that overrides the [classname]`Function` constructor and `eval()` to return functions collected in advance. If your application uses them, remove the nonce listener as described in the list above. Remove the script with the overrides when you switch.
 
 
 [[switch-to-strict]]
@@ -430,11 +423,11 @@ When the log stays free of warnings and the browser console reports nothing that
 vaadin.contentSecurityPolicy=strict
 ----
 
-If you sent the policy of Spring Security as report-only for the `warn` run, remove [methodname]`reportOnly()` in the same change. Otherwise, the browser enforces nothing.
+If you sent a policy that you wrote yourself with [methodname]`HttpSecurity.headers()` as report-only for the `warn` run, remove [methodname]`reportOnly()` in the same change. Otherwise, the browser enforces nothing. A policy configured with [methodname]`VaadinSecurityConfigurer.contentSecurityPolicy()` doesn't need [methodname]`reportOnly()` for the `warn` run. If you added it there, remove it too.
 
 In this mode, every call to a string-based API throws a [classname]`ContentSecurityPolicyViolationException`, in both development and production mode. A call that you missed fails visibly instead of being logged.
 
-Vaadin enforces the policy only in production mode, so that a source that the policy doesn't allow yet never breaks development. In development mode, it sends the policy as report-only, as in the `warn` mode. A policy that comes from Spring Security is enforced in development mode too, once you remove [methodname]`reportOnly()`. Create a <<{articles}/building-apps/production/build#,production build>> and run it. Then use every view and feature of the application with the developer tools of the browser open. The browser logs every script, style, or resource that the policy blocks as an error in the console. Fix each of them by adding a source, or by changing the code that needs it.
+Vaadin enforces the policy only in production mode, so that a source that the policy doesn't allow yet never breaks development. In development mode, it sends the policy as report-only, as in the `warn` mode. The same holds for a policy configured with [methodname]`VaadinSecurityConfigurer.contentSecurityPolicy()`, except in a <<{articles}/flow/security/protections/content-security-policy#spring-security-war,WAR deployment>>. A policy that you write yourself with [methodname]`HttpSecurity.headers()` is enforced in development mode too, once you remove [methodname]`reportOnly()`. Create a <<{articles}/building-apps/production/build#,production build>> and run it. Then use every view and feature of the application with the developer tools of the browser open. The browser logs every script, style, or resource that the policy blocks as an error in the console. Fix each of them by adding a source, or by changing the code that needs it.
 
 The browser logs a block in a web worker in the console of the worker, such as a worker that loads from another origin and needs a `worker-src` source. The developer tools show it, but a test that collects the console messages of the page only sees that the worker failed to load.
 
@@ -462,7 +455,7 @@ For the frontend files, avoid the code that the browser blocks under the policy:
 
 Inline styles aren't affected, because the policy allows `'unsafe-inline'` in `style-src`.
 
-To test the add-on, run the browser tests of its test application against a production build, with `contentSecurityPolicy` set to `strict`. Unless the policy comes from Spring Security, only a production build is sent the enforced policy, so only there does the browser block what the frontend files compile, such as `new Function()` in a connector. The `strict` mode in development mode is a quicker check: the string-based calls throw there, too, and the browser console reports what the policy would block.
+To test the add-on, run the browser tests of its test application against a production build, with `contentSecurityPolicy` set to `strict`. Unless you write the policy yourself with [methodname]`HttpSecurity.headers()`, only a production build is sent the enforced policy. Only there does the browser block what the frontend files compile, such as `new Function()` in a connector. The `strict` mode in development mode is a quicker check: the string-based calls throw there, too, and the browser console reports what the policy would block.
 
 The declared JavaScript APIs need the Vaadin version that introduced the strict mode. Say in the description of the add-on which of its versions support a strict policy.
 

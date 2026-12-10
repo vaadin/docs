@@ -198,17 +198,16 @@ An interface extends only one of [interfacename]`JsInvokers`, [interfacename]`Js
 [[module-loading]]
 ==== When the Modules Load
 
-The modules that a [interfacename]`JsModuleInvokers` interface imports are loaded with the views that use the interface, the same way as a [annotationname]`@JsModule` of a component, not on the first call. So a call doesn't wait for its modules. A call without an owner runs before the calls made after it in the same round trip, and a call with an owner runs in the order of the calls of its element (see <<#call-owner,Calls Owned by an Element>>). With [methodname]`Page.executeJs(Class)`, by contrast, the modules are loaded by the first call. Every call waits for them, even once they're loaded, so it runs after the calls made after it.
+The modules that a [interfacename]`JsModuleInvokers` interface imports are loaded with the views that use the interface, the same way as the modules of any other definition (see <<{articles}/flow/component-internals/element-api/calling-javascript#module-reachability,Loading the Modules with the Views>>). So a call doesn't wait for its modules. A call without an owner runs before the calls made after it in the same round trip, and a call with an owner runs in the order of the calls of its element (see <<#call-owner,Calls Owned by an Element>>). This matters for connector code, which sets up an element that later calls rely on.
 
-In a production build that optimizes the bundle, the modules go into the chunk of each route that reaches the interface. A route reaches the interface when the route class uses it, directly or through the classes it uses. The build finds these the same way as the components of a route (see <<{articles}/flow/production/production-build#lazy-loading-on-demand,Lazy Loading>>). A route that's loaded when the application starts loads the modules then. In development mode, and in a production build that doesn't optimize the bundle, the modules of every [interfacename]`JsModuleInvokers` interface on the class path are loaded when the application starts, including ones no view uses, so their top-level code runs then.
+In a production build that optimizes the bundle, a call fails with an error that names the module when no view that reaches the interface has been loaded. A [annotationname]`@JsModule` of a component that no shown view reaches has the same problem. See <<{articles}/flow/component-internals/element-api/calling-javascript#module-reachability,Loading the Modules with the Views>> for how the build finds the views, and how to fix it with [annotationname]`@Uses`.
 
-A few cases still run out of order:
+A few cases still run out of order. Neither is specific to this interface:
 
-- In a production build that optimizes the bundle, a call made before any view that reaches the interface has been shown loads the modules first, so its JavaScript runs after the calls that follow it, and the browser logs a warning the first time for each module. Later calls use the loaded module without waiting. This also happens when only one route reaches the interface, but it's called while another route is shown, for example from a listener that the first route added to the UI.
 - A call made with [methodname]`Element.executeJs(Class)` before a module call without an owner in the same round trip still runs after it, since element calls are queued when the response is written, while page calls without an owner are queued when they're made. To reset an element and then set it up through a module, do the reset in an earlier round trip, or through the page with its element parameter annotated with [annotationname]`@OptionalElement`.
 - The browser waits for the chunks it needs before it runs the calls of a response. If a chunk takes longer than the <<{articles}/flow/configuration/properties#,`maxMessageSuspendTimeout`>> setting, a newer message from the server can be handled first.
 
-A [annotationname]`@JsModule` on the interface only loads a module for its side effects, when the application starts. The calls don't get anything from it.
+A [annotationname]`@JsModule` on the interface only loads a module for its side effects. The calls don't get anything from it.
 
 
 [[call-owner]]
@@ -248,7 +247,7 @@ public interface MyChartConnector extends JsModuleInvokers {
 
 Only a parameter whose type is [classname]`Element`, [classname]`Node`, or [classname]`Component`, or a subtype of one, can own a call. An element passed through a parameter of another type, such as `Object` or [interfacename]`HasElement`, never owns a call. Neither does one inside an array, a collection, or a variadic parameter. Neither does an element captured by a snippet or a [classname]`JsFunction` argument. Such an element is sent to the browser even while it's hidden.
 
-The order described here is the order in which calls are queued. A call that loads the modules of its interface first can still run after the calls that follow it. Every call through [methodname]`Page.executeJs(Class)` whose interface imports a module does so, even when the module is already loaded. In a production build that optimizes the bundle, an early call through [methodname]`Page.executeModuleJs(Class)` does too (see <<#module-loading,When the Modules Load>>).
+The order described here is the order in which calls are queued. A call doesn't wait for the modules of its interface, so the browser runs the calls in that order, except in the cases listed in <<#module-loading,When the Modules Load>>.
 
 With [methodname]`Element.executeJs(Class)`, the element always owns its calls. An interface with a method annotated with [annotationname]`@OptionalElement` is refused there, and the annotation has no effect on a parameter.
 
