@@ -1,0 +1,117 @@
+---
+title: Shadow DOM
+page-title: Using Vaadin components inside shadow DOM | Vaadin
+description: How styles reach Vaadin components rendered inside the shadow DOM of your own web components.
+meta-description: Learn how Vaadin themes and stylesheets apply to Vaadin components inside the shadow DOM of your own web components, and how to structure such components.
+order: 35
+---
+
+
+= Styling Components Inside Shadow DOM
+
+Vaadin themes and application stylesheets are loaded into the document, and use selectors such as `vaadin-button` to style components. When you render Vaadin components inside the link:https://developer.mozilla.org/en-US/docs/Web/API/Web_components/Using_shadow_DOM[shadow DOM] of your own web component, those selectors don't reach them. With Aura, this leaves the components only partially styled. Examples of such web components are a Lit element with the default render root and a <<{articles}/flow/component-internals/templates/styling-templates#,Flow Lit template>>.
+
+This page explains what reaches components inside your own shadow DOM, and how to structure web components so that Vaadin components in them are styled as expected. Styling the shadow DOM of Vaadin components themselves is a different topic, covered in <<../styling-components#writing-css-for-vaadin-components,Writing CSS for Vaadin components>>.
+
+
+== What Crosses a Shadow Root
+
+A shadow root is a separate style scope. Stylesheets loaded into the document affect elements inside a shadow root only through inheritance:
+
+* Inherited properties, such as `color` and `font`, and all CSS custom properties are inherited from the host element.
+* Selectors don't match elements inside another element's shadow root. A rule like `vaadin-button { ... }` or `.my-class { ... }` in a document stylesheet doesn't apply there.
+
+How this affects Vaadin components depends on where their styles come from:
+
+Aura::
+Aura's component styles are document-level rules. Components inside a shadow root inherit Aura's custom properties, such as colors and sizes, but don't get the rules that style the components themselves. They look partially styled, without an error or a warning.
+
+Lumo::
+Lumo injects its component styles into the shadow DOM of each component. Lumo's own component styles therefore also apply to components inside other shadow roots.
+
+Your own stylesheets::
+Rules in your application stylesheets don't apply to components inside a shadow root, regardless of the theme. For example, a `vaadin-text-field::part(input-field)` rule in [filename]`styles.css` doesn't affect a Text Field rendered inside a shadow root.
+
+
+== Recommended Structure
+
+Render Vaadin components where the document styles reach them:
+
+* Render views and other application-level web components into light DOM. Then all document styles apply to their content, as they apply to any other element on the page.
+* Use shadow DOM only for reusable web components that need slots or style encapsulation, and only for their own layout. Keep Vaadin components in light DOM, as children of the host element, and place them in the shadow tree with `<slot>` elements.
+
+To render a Lit element into light DOM, return the element itself from [methodname]`createRenderRoot()`:
+
+[source,typescript]
+----
+import { html, LitElement } from 'lit';
+import { customElement } from 'lit/decorators.js';
+import '@vaadin/button';
+import '@vaadin/text-field';
+
+@customElement('customer-view')
+export class CustomerView extends LitElement {
+  protected override createRenderRoot() {
+    return this;
+  }
+
+  render() {
+    return html`
+      <vaadin-text-field label="Name"></vaadin-text-field>
+      <vaadin-button>Save</vaadin-button>
+    `;
+  }
+}
+----
+
+Light DOM has no style encapsulation. Scope the styles of such a component with its tag name or a class name in a document stylesheet, as described in <<../styling-components#applying-css-to-component-instances,Applying CSS to Component Instances>>.
+
+A slotted element belongs to the same tree as the host element, so the styles that apply to the host's other children apply to it as well. The following web component uses shadow DOM only for its layout, and takes the Vaadin components as children:
+
+[source,typescript]
+----
+import { css, html, LitElement } from 'lit';
+import { customElement } from 'lit/decorators.js';
+
+@customElement('labeled-section')
+export class LabeledSection extends LitElement {
+  static override styles = css`
+    :host {
+      display: flex;
+      flex-direction: column;
+      gap: var(--vaadin-gap-s);
+    }
+  `;
+
+  render() {
+    return html`
+      <slot name="title"></slot>
+      <slot></slot>
+    `;
+  }
+}
+----
+
+[source,html]
+----
+<labeled-section>
+  <h3 slot="title">Contact</h3>
+  <vaadin-text-field label="Email"></vaadin-text-field>
+  <vaadin-button>Send</vaadin-button>
+</labeled-section>
+----
+
+Vaadin components follow the same pattern themselves. For example, the native `<input>` element of a Text Field is a slotted child, not part of the component's shadow DOM.
+
+For how to write styles for the elements in your own shadow DOM, see link:https://developer.mozilla.org/en-US/docs/Web/API/Web_components/Using_shadow_DOM#applying_styles_inside_the_shadow_dom[Applying styles inside the shadow DOM] on MDN.
+
+
+== Loading a Theme into a Shadow Root
+
+You can load Aura or Lumo into a shadow root, for example by importing it in the stylesheet that an <<embedded-components#,embedded Flow component>> loads with [annotationname]`@CssImport`. An `@import` rule in the static `styles` property of a Lit element doesn't work, because browsers ignore `@import` in the constructed stylesheets that Lit creates. Loading the theme applies the theme's component styles inside that shadow root, but also makes the host element a separate theme root:
+
+* The theme sets its default values on the host element. These replace the values that the host would otherwise inherit from the page. Settings made on the `<html>` element, such as a custom accent color or Aura's <<../themes/aura/other#density-sizing,`--aura-base-size`>>, no longer reach the content of the web component.
+* Aura also paints its application background on the host element, and makes it a surface of its own.
+* Each nested web component that loads the theme resets the values again.
+
+This is intended for embedding a self-contained application on a page that doesn't load the theme, as described in <<embedded-components#,Styling Embedded Components>>. For web components inside a Vaadin application, use the <<#recommended-structure,recommended structure>> instead.
