@@ -212,16 +212,16 @@ First, change the module to export its functions. A connector that sets a global
 ----
 // Before
 window.Vaadin.myChart = {
-  init(element, options) { /* ... */ this.update(element, options); },
+  init(element, options) { /* ... */ if (options) this.update(element, options); },
   update(element, options) { /* ... */ }
 };
 
 // After
-export function init(element, options) { /* ... */ update(element, options); }
+export function init(element, options) { /* ... */ if (options) update(element, options); }
 export function update(element, options) { /* ... */ }
 ----
 
-A function of the old object that called another one through `this` now calls it directly, as `init()` calls `update()` above.
+A function of the old object that called another one through `this` now calls it directly, as `init()` calls `update()` above. Make `init()` work without options, as the `if (options)` check above does, since the module call later on this page passes only the element.
 
 Then declare the call with [annotationname]`@JsDefinitionImport`. It imports what the module exports, the same way as a JavaScript `import` statement:
 
@@ -249,17 +249,34 @@ The module is loaded by the first call that needs it. The call waits for the mod
 @JsDefinitionImport(from = "./my-chart.js")
 public interface MyChartConnector extends JsModuleInvokers {
 
-    // Runs this.init($0, $1), where this is the module
-    void init(Element chart, JsonNode options);
+    // Runs this.init($0), where this is the module
+    void init(Element chart);
+}
+----
+
+The call sets up the chart, without its options. The options go through an element call, with a [interfacename]`JsInvokers` interface that imports `update()`:
+
+[source,java]
+----
+@JsDefinition
+@JsDefinitionImport(from = "./my-chart.js", exports = "update")
+public interface MyChartUpdateJs extends JsInvokers {
+
+    @JsExpression("update(this, $0)")
+    void update(JsonNode options);
 }
 ----
 
 [source,java]
 ----
-addAttachListener(event -> event.getUI().getPage()
-        .executeModuleJs(MyChartConnector.class)
-        .init(getElement(), options));
+addAttachListener(event -> {
+    event.getUI().getPage().executeModuleJs(MyChartConnector.class)
+            .init(getElement());
+    getElement().executeJs(MyChartUpdateJs.class).update(options);
+});
 ----
+
+A call made through the page is queued before the element calls of the same round trip, so the chart is normally set up before `update()` runs. The options, which are the chart's data, go through the element because a call through the page isn't kept on the server while the component is invisible (see <<{articles}/flow/advanced/browser-access#calling-a-module,Calling What a JavaScript Module Exports>>).
 
 An [classname]`Element` argument arrives as `null` when the element isn't attached when Vaadin sends the call. That's why the example makes the call when the component is attached.
 

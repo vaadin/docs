@@ -190,6 +190,10 @@ chart.addAttachListener(event -> event.getUI().getPage()
 
 No element is involved in the call, so pass one as an argument where the JavaScript needs it, as `init()` does above. The element arrives as `null` when it isn't attached at the time the call is sent. Making the call from an attach listener, as the example does, avoids that. A method that can still be called while the element is detached guards against it with [annotationname]`@JsExpression`, such as `@JsExpression("if ($0) this.init($0)")`.
 
+.Send Component Data Through the Element
+[WARNING]
+A call made through the page belongs to the UI, not to the element given as an argument. Unlike a call made through the element, it isn't kept on the server while the component is invisible, so its arguments reach the browser even when the component is hidden with [methodname]`setVisible(false)`. Pass a page call only what may reach the browser while the component is hidden, such as the element to set up, as `init()` does above. Send the data of the component, such as its items or text, through [methodname]`getElement().executeJs(Class)`. A page call is queued before the element calls of the same round trip, so a connector that it sets up is normally ready when they run; see <<module-loading,When the Modules Load>> for the cases that run out of order.
+
 Imports aren't inherited: an inherited method's module is the one named by the interface that declares the method, not by the interface it's called through. Each interface that declares methods of the definition, including one the definition only extends, needs its own [annotationname]`@JsDefinitionImport` without names. An interface that declares no methods of its own, such as a definition that only inherits them, must not have any [annotationname]`@JsDefinitionImport`.
 
 An interface extends only one of [interfacename]`JsInvokers`, [interfacename]`JsModuleInvokers`, and [interfacename]`JsSnippets`, so a module definition can't also run JavaScript on an element or be passed to [methodname]`JsSnippets.of()`, and it can't be annotated with [annotationname]`@JsStringFallback`, since a string expression has no module to run as `this`.
@@ -237,6 +241,7 @@ The supported parameter types are: `String`, `Boolean`, `Integer`, `Double`, `Js
 
 The script is executed after the DOM tree has been updated based on server-side changes.
 The parameter value is `null` for a parameter of type [classname]`Element` that isn't attached after the update (according to the server-side component structure).
+The call isn't kept on the server while an [classname]`Element` parameter is invisible, so the other parameters reach the browser even then. Send the data of a component that can be hidden through its element (see <<calling-a-module,Calling What a JavaScript Module Exports>>).
 
 The script is executed asynchronously, so you can't directly pass values back to the server.
 Instead, you can use the returned [classname]`PendingJavaScriptResult` instance to add a callback that's called when the result is available.
