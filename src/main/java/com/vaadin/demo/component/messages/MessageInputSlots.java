@@ -27,10 +27,10 @@ public class MessageInputSlots extends Div {
         input.setHeaderComponent(new Div(attachment));
 
         Span hint = new Span("Visible to all members of the channel");
+        hint.getStyle().set("color", "var(--vaadin-text-color-secondary)");
         input.setFooterComponent(hint);
         // end::snippet[]
 
-        hint.getStyle().set("color", "var(--vaadin-text-color-secondary)");
         add(input);
     }
 
