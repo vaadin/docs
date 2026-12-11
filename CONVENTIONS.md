@@ -159,8 +159,8 @@ after a heading.
 
 ## Code Examples
 
-Show rendered examples, component examples, and examples with several
-framework variants from compiled source files under `src/main/java/com/vaadin/demo/`
+Show rendered examples, including component examples and examples with
+several framework variants, from compiled source files under `src/main/java/com/vaadin/demo/`
 and `frontend/demo/`, included with `include::{root}/…[render,tags=snippet,indent=0]`.
 Use inline code for short, conceptual or configuration snippets. See
 `guidelines/code-examples.md`.
@@ -168,6 +168,10 @@ Use inline code for short, conceptual or configuration snippets. See
 Mark the shown part with `tag::snippet[]` and `end::snippet[]`, and hide the
 remaining boilerplate with `// hidden-source-line`. Give each rendered Java
 example a nested `Exporter extends DemoExporter<…>` class.
+
+Size a feature's documentation to the feature. An option that works the way a
+reader expects gets a sentence or an inline snippet, not a rendered example.
+See `guidelines/component-pages.md`.
 
 Give every framework variant of an example the same behavior and appearance.
 Add a variant for each framework the surrounding examples on the page show.
