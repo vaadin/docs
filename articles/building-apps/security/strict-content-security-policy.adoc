@@ -4,15 +4,11 @@ page-title: How to migrate a Vaadin application to a strict CSP | Vaadin
 description: Find and replace the code that doesn't work under a strict Content Security Policy, in applications and add-ons.
 meta-description: Migrate a Vaadin application or add-on to a strict, nonce-based Content Security Policy. Find the affected calls with the warn mode and replace them.
 order: 6
-section-nav: badge-preview
 ---
 
 
 = [since:com.vaadin:vaadin@V25.4]#Migrate to a Strict Content Security Policy#
 :toclevels: 2
-
-:preview-feature: The strict Content Security Policy mode
-include::{articles}/_preview-banner.adoc[opts=optional]
 
 A strict Content Security Policy lets the browser run only the scripts that the server marked with a nonce, and blocks JavaScript that's compiled from a string. Vaadin sends such a policy itself when the `contentSecurityPolicy` configuration parameter is `strict`. See <<{articles}/flow/security/protections/content-security-policy#built-in-strict-csp,Built-in Strict Content Security Policy>> for the policy it sends.
 
@@ -25,6 +21,8 @@ Code that sends JavaScript to the browser as a string, such as [methodname]`exec
 . <<#switch-to-strict,Switch to the strict mode>>, and test a production build.
 
 If you maintain an add-on, see <<#make-add-ons-compatible,Make Add-Ons Compatible>>.
+
+If the application already sends a strict policy itself, with its own nonce listener and a script that overrides the [classname]`Function` constructor and `eval()`, the `strict` mode replaces both. See <<#allow-external-resources,Allow External Resources>> for when to remove them.
 
 
 [[find-the-calls]]
@@ -50,7 +48,7 @@ You can do the `warn` run in development mode or with a production build. Develo
 
 Some APIs, such as [methodname]`LitRenderer.of(String)` and chart options set with a string, send their JavaScript only when the response is written, so the stack trace doesn't reach your code. The message then quotes the JavaScript, such as the template or the function of the option, and says what to replace it with. Search your code for the quoted JavaScript.
 
-Not every call of a string-based API is logged. For example, [methodname]`addEventData(String)` with a plain property path, such as `event.target.value`, works under the policy and isn't logged. To make the property path explicit, use [methodname]`addEventDataPath(String)` instead.
+Not every call of a string-based API is logged. A property path, such as `event.target.value`, passed to [methodname]`setFilter()`, [methodname]`addEventData()`, or [methodname]`addEventDataElement()`, works under the policy, because the browser reads it without compiling it. To make the property path explicit, use [methodname]`setFilterByProperty()`, [methodname]`addEventDataPath()`, or [methodname]`addEventDataElementPath()` instead. These throw an exception if the string isn't a property path.
 
 For [methodname]`executeJs()`, [methodname]`JsFunction.of()`, and the string overloads of listener filters and event data, the message also contains a declaration that replaces the string, and how to use it. Paste it, then edit it: the method is named after the code that made the call, so give it a name that says what it does. For [methodname]`executeJs()` and [methodname]`JsFunction.of()`, the parameters are `Object arg0`, `Object arg1`, and so on, so give them their real types. For [methodname]`executeJs()`, the method returns [classname]`PendingJavaScriptResult`: declare `void` if you don't need the result. The other messages declare the type that the API takes, such as [classname]`JsFunction`, [classname]`DomEventFilter`, or [classname]`DomEventData`, so keep that return type. Give [classname]`DomEventData` the real type of the value, such as `DomEventData<String>`.
 
@@ -89,11 +87,11 @@ Replace each logged call in your own code with the API that runs JavaScript from
 | [methodname]`Page.addDynamicImport(String)`
 | [methodname]`addDynamicImport(JsFunction)` with a declared snippet. See <<{articles}/flow/advanced/loading-resources#dynamic-imports,Dynamic Imports>>. The build now resolves the import, so a URL that the server serves, such as `/js/extras.js`, fails the build. Move the file to the [filename]`frontend` folder, and import it with a path starting with `./`.
 
-| [methodname]`DomListenerRegistration.setFilter(String)`
-| [methodname]`setFilterByProperty()` with a property path, such as `event.key?.length`, which the browser reads without compiling it, or [methodname]`setFilterExpression()` with a declared [classname]`DomEventFilter`. See <<{articles}/flow/component-internals/element-api/event-listener#declaring-a-filter,Declaring a Filter>>.
+| [methodname]`DomListenerRegistration.setFilter(String)` with an expression that isn't a property path, such as `event.button === 0`
+| [methodname]`setFilterExpression()` with a declared [classname]`DomEventFilter`, or [methodname]`setFilterByProperty()` when the filter can be written as a property path, such as `event.key?.length`. See <<{articles}/flow/component-internals/element-api/event-listener#declaring-a-filter,Declaring a Filter>>.
 
-| [methodname]`DomListenerRegistration.addEventData(String)` and [methodname]`addEventDataElement(String)`, also with a plain property path
-| [methodname]`addEventDataPath()` and [methodname]`addEventDataElementPath()` for property paths, or [methodname]`addEventData()` with a declared [classname]`DomEventData`. See <<{articles}/flow/component-internals/element-api/event-listener#declaring-event-data,Declaring Event Data>>.
+| [methodname]`DomListenerRegistration.addEventData(String)` and [methodname]`addEventDataElement(String)` with an expression that isn't a property path, such as `event.button === 0`
+| [methodname]`addEventData()` with a declared [classname]`DomEventData`. See <<{articles}/flow/component-internals/element-api/event-listener#declaring-event-data,Declaring Event Data>>.
 
 | [methodname]`LitRenderer.of(String)`
 | [methodname]`LitRenderer.of()` with a declared [classname]`CompiledLitTemplate`. See <<#declare-lit-renderer-templates,Declare Lit Renderer Templates>>.
@@ -355,7 +353,7 @@ A fallback doesn't help in the following cases, which only the maintainers of th
 
 - The add-on builds the string from changing values, so that it's different each time. Check the logged string for ids, counters, or other values that change, as described in <<#find-the-calls,Find the Calls with the Warn Mode>>. A fallback for such a string never matches again, even though the message offers one.
 - The add-on sends the string through an API that doesn't look for a fallback, such as a [classname]`LitRenderer` template or a chart option.
-- The frontend files of the add-on call `eval()` or `new Function()`, or set inline event handler attributes, such as `onclick`. The server doesn't log these, because they don't go through a Vaadin API. The browser reports them in the `warn` mode, and blocks them under the enforced policy.
+- The frontend files of the add-on call `eval()` or `new Function()`, or set inline event handler attributes, such as `onclick`. The server doesn't log these, because they don't go through a Vaadin API. The browser reports them in the `warn` mode, and blocks them under the enforced policy. Until the add-on is fixed, the application can work around `eval()` and `new Function()`, as described later in this section.
 
 Report these cases to the maintainers of the add-on, with the logged message or the error in the browser console. The section <<#make-add-ons-compatible,Make Add-Ons Compatible>> describes what they need to change.
 
@@ -363,7 +361,50 @@ In a production build, an error in the browser console doesn't name the add-on. 
 
 Under the `strict` mode, a string that isn't covered throws an exception where the add-on sends it. If that's in the constructor of a view, the whole view fails to open, not only the component of the add-on.
 
-Until the add-on is fixed, the application can't use the `strict` mode. It can still run under a strict policy with the manual approach: it sends the policy itself as in <<{articles}/flow/security/protections/content-security-policy#creating-random-nonce,Creating Random Nonce>>, and overrides the [classname]`Function` constructor and `eval()` as in <<{articles}/flow/security/protections/content-security-policy#function-execution-eval-calls,the section after it>>. The overrides map every string that the browser would compile to a function collected in advance. This includes [classname]`LitRenderer` templates, chart options, and calls to `eval()` in frontend files. Like a fallback, they can't map strings built from changing values, and they don't cover inline event handler attributes.
+When only the frontend files of the add-on compile strings, with `eval()` or `new Function()`, the application can work around them until the add-on is fixed.
+
+.Workaround, Not a Supported Configuration
+[CAUTION]
+The following script is a workaround for an add-on that isn't compatible yet, not a supported way to run under the `strict` mode. It replaces the [classname]`Function` constructor and `eval()` for the whole page, not only for the add-on, and Vaadin doesn't test applications that use it. An update of the add-on can change the strings that it compiles, and a string without an entry fails only in the browser. Remove the script once the add-on is fixed.
+
+Add a script that overrides the [classname]`Function` constructor and `eval()` with functions written in advance for each string that the add-on compiles, such as [filename]`src/main/frontend/csp-overrides.js`:
+
+[source,javascript]
+----
+// The strings that the add-on compiles, mapped to functions written in advance
+const functions = new Map();
+functions.set('value,return value.toFixed(2)',
+  function (value) { return value.toFixed(2); });
+
+const evalResults = new Map();
+evalResults.set('(function (x) { return x * 2; })',
+  function (x) { return x * 2; });
+
+const originalFunction = window.Function;
+window.Function = function (...args) {
+  const key = args.join(',');
+  if (functions.has(key)) {
+    return functions.get(key);
+  }
+  console.warn('No entry for new Function(): ' + JSON.stringify(key));
+  return originalFunction.apply(null, args);
+};
+// Keeps `instanceof Function` working
+window.Function.prototype = originalFunction.prototype;
+
+const originalEval = window.eval;
+window.eval = function (script) {
+  if (evalResults.has(script)) {
+    return evalResults.get(script);
+  }
+  console.warn('No entry for eval(): ' + JSON.stringify(script));
+  return originalEval(script);
+};
+----
+
+Load it with `@JsModule("./csp-overrides.js")` on the main layout of the application, so that the build imports it before the modules of the components in the layout and in the views. The script then gets the nonce like the rest of the bundle. With the script in place, the browser console shows a warning with the exact string for each one that has no entry yet. Add an entry for each of them. A string that the add-on builds from changing values can't have an entry, and inline event handlers aren't covered.
+
+A string that the add-on sends through a Vaadin API throws on the server in the `strict` mode, before it reaches the browser, so the script doesn't help with it. Until the add-on is fixed, the application can't use the `strict` mode in that case.
 
 
 [[allow-external-resources]]
@@ -391,7 +432,7 @@ Directives of your own, such as `frame-ancestors` or `upgrade-insecure-requests`
 
 Vaadin has to be the only code that sets the `Content-Security-Policy` header of the page, unless the policy comes from Spring Security. Remove any other code that sets it, such as a servlet filter, or a listener that adds a nonce to the page itself, and move its directives into the listener. In the `strict` mode in production mode, the request fails if the header is already set when Vaadin writes the page. In the `warn` mode, Vaadin sends its policy as report-only, leaves the header of the other code in place, and logs a warning about it. When to remove the other code depends on its policy:
 
-- A nonce-based policy, such as a listener that adds a nonce to the page: remove it before any `warn` run in which the application sends the header. The <<{articles}/flow/security/protections/content-security-policy#creating-random-nonce,manual nonce listener>> only sends it in production mode. Remove it in any case in the change that switches to `strict`. Vaadin puts its own nonce on the scripts, so the browser would block every script. The application then enforces no policy until you switch to `strict`.
+- A nonce-based policy, such as a listener that adds a nonce to the page: remove it before any `warn` run in which the application sends the header. If the listener skips development mode, a `warn` run in development mode works with it in place. Remove it in any case in the change that switches to `strict`. Vaadin puts its own nonce on the scripts, so the browser would block every script. The application then enforces no policy until you switch to `strict`.
 - Any other policy, such as one from a servlet filter: remove it in the same change that switches to `strict`. Otherwise, a build that's deployed in between enforces no policy at all. Until then, the log shows the warning about the existing header.
 
 If the application configures a policy in Spring Security, Vaadin puts the nonce of Spring Security on the scripts of the page, and sends no policy of its own. The directives stay in the Spring Security configuration, and the policy there has to allow what Vaadin needs, such as `'nonce-{nonce}'` in `script-src`.
@@ -417,7 +458,7 @@ http.with(vaadin(), vaadin -> vaadin.contentSecurityPolicy(policy -> policy
 
 See <<{articles}/flow/security/protections/content-security-policy#spring-security,Spring Security>>.
 
-The `strict` mode replaces the <<{articles}/flow/security/protections/content-security-policy#creating-random-nonce,manual nonce>> and the <<{articles}/flow/security/protections/content-security-policy#function-execution-eval-calls,manual overrides of the `Function` constructor and `eval()`>>. If your application uses them, remove the nonce listener as described in the list above. Remove the script with the overrides when you switch.
+The `strict` mode replaces a nonce listener of the application and a script that overrides the [classname]`Function` constructor and `eval()` to return functions collected in advance. If your application uses them, remove the nonce listener as described in the list above. Remove the script with the overrides when you switch.
 
 
 [[switch-to-strict]]
