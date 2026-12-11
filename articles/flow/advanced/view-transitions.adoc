@@ -1,0 +1,273 @@
+---
+title: View Transitions
+page-title: Animate server-side UI updates with view transitions in Vaadin
+description: Animating the changes of a server response with the browser's View Transitions API.
+meta-description: Animate server-driven UI changes in Vaadin Flow with the browser's View Transitions API - enabling a transition per response and styling it with CSS.
+section-nav: badge-preview
+order: 55
+---
+
+
+= [since:com.vaadin:vaadin@V25.5]#View Transitions#
+
+:preview-feature: View transitions
+:feature-flag: com.vaadin.experimental.viewTransitions
+:ticket-url: https://github.com/vaadin/flow/issues/27688
+include::{articles}/_preview-banner.adoc[opts=optional]
+
+The browser applies the changes that a server response makes to the UI at once. A sorted list jumps into its new order, and a panel that replaces another appears in one frame. With a view transition, the browser animates from the old state of the page to the new one instead. Flow uses the browser's https://developer.mozilla.org/en-US/docs/Web/API/View_Transition_API[View Transitions API] for this, and you request a transition for each response that you want to animate. CSS decides how the transition looks.
+
+section_outline::[]
+
+
+== Enabling the Feature
+
+View transitions are behind the `viewTransitions` feature flag. Enable it by adding the following line to [filename]`src/main/resources/vaadin-featureflags.properties`:
+
+.`vaadin-featureflags.properties`
+[source,properties]
+----
+com.vaadin.experimental.viewTransitions=true
+----
+
+See <<{articles}/flow/configuration/feature-flags#,Feature Flags>> for the other ways to enable a flag.
+
+
+[[request]]
+== Requesting a Transition
+
+Call [methodname]`enableViewTransition()` on the [classname]`UI` to animate the changes of the current request:
+
+[source,java]
+----
+sortBy.addValueChangeListener(event -> {
+    UI.getCurrent().enableViewTransition();
+    showSorted(event.getValue());
+});
+----
+
+The transition applies to the next response that Flow writes for the UI, and then resets. It covers every change in that response, also the changes made before the call. Call the method again for each response that you want to animate. The rest of the application keeps applying its changes without animation.
+
+The response can be the answer to a request from the browser, such as a click or a navigation, or a message that the server pushes. To animate a pushed update, call [methodname]`enableViewTransition()` in the same [methodname]`UI.access()` call, or in the same effect, that makes the change. See <<animate-pushed-updates>> for an example.
+
+The method needs the session lock, which Flow holds in event listeners, in navigation observers and in [methodname]`UI.access()`. It throws an exception in the following cases:
+
+[cols="1,2"]
+|===
+|Exception |Thrown when
+
+|[classname]`DisabledFeatureException`
+|The `viewTransitions` feature flag isn't enabled. The message tells how to enable it.
+
+|[classname]`UIDetachedException`
+|The UI isn't attached to a session.
+|===
+
+The browser runs the transition in three steps. It takes a snapshot of the page, applies the changes of the response, and then animates from the old snapshot to the new state of the page. JavaScript calls that the response makes, such as with [methodname]`Page.executeJs()`, run while the changes are applied, before the animation starts. The client counts as busy until the browser has applied the changes. TestBench waits for them, and so does the next message from the server.
+
+All <<{articles}/compatibility#,supported browsers>> have the View Transitions API, except Safari 17. It applies the changes without a transition. The browser also skips the animation, and applies the changes directly, in a hidden browser tab.
+
+
+[[style]]
+== Styling the Transition
+
+By default, the browser cross-fades the whole page from the old snapshot to the new one. To animate an element on its own, give it a `view-transition-name` in CSS or with [methodname]`getStyle()`:
+
+[source,java]
+----
+for (Task task : tasks) {
+    TaskRow row = new TaskRow(task);
+    // The browser pairs the old and the new row by this name
+    row.getStyle().set("view-transition-name", "task-" + task.getId());
+    rows.add(row);
+}
+----
+
+The browser pairs the element with the same name in the old and the new state, and animates its position and size between the two. An element that has a name only in the new state appears, and one that has a name only in the old state disappears. Each name must be unique on the page while the browser captures it. When two elements have the same name, the browser skips the whole transition.
+
+You can change the animation with the `::view-transition-group()`, `::view-transition-old()` and `::view-transition-new()` pseudo-elements. The `view-transition-class` property lets one rule style the groups of many named elements. The following styles make new rows slide in from the top and removed rows shrink away:
+
+[source,java]
+----
+row.getStyle().set("view-transition-name", "message-" + message.getId());
+row.getStyle().set("view-transition-class", "message");
+----
+
+[source,css]
+----
+/* A row with no old snapshot is new: it slides in */
+::view-transition-new(*.message):only-child {
+    animation: message-enter 400ms ease-out;
+}
+
+/* A row with no new snapshot was removed: it shrinks away */
+::view-transition-old(*.message):only-child {
+    animation: message-leave 300ms ease-in forwards;
+}
+
+@keyframes message-enter {
+    from {
+        opacity: 0;
+        transform: translateY(-100%);
+    }
+}
+
+@keyframes message-leave {
+    to {
+        opacity: 0;
+        transform: scale(0.8);
+    }
+}
+----
+
+Turn the animations off for users who ask for reduced motion. The changes are still applied:
+
+[source,css]
+----
+@media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+        animation: none !important;
+    }
+}
+----
+
+The https://developer.mozilla.org/en-US/docs/Web/API/View_Transition_API/Using[Using the View Transitions API] guide on MDN describes the pseudo-elements and the properties in detail.
+
+
+== Examples
+
+
+=== Morph an Element into Another
+
+To make a card grow into a detail panel, give the card and the panel the same name. The browser reads the names of the old state before it applies the response. The card therefore needs its name before the click, not from the click listener. Give every card a unique name when you create it:
+
+[source,java]
+----
+private Component card(Product product) {
+    Div picture = picture(product);
+    picture.getStyle().set("view-transition-name",
+            "picture-" + product.getId());
+    NativeButton card = new NativeButton("", event -> open(product));
+    card.add(picture);
+    return card;
+}
+
+private void open(Product product) {
+    UI.getCurrent().enableViewTransition();
+    Div picture = picture(product);
+    // The same name as the card, so the card morphs into the panel
+    picture.getStyle().set("view-transition-name",
+            "picture-" + product.getId());
+    detail.removeAll();
+    detail.add(picture, new Paragraph(product.getDescription()));
+    replace(catalog, detail);
+}
+----
+
+The panel replaces the catalog, so each name is on one element in each state.
+
+
+=== Animate Navigation
+
+A router layout that stays on the page sees every navigation between its child views, also with the browser's back and forward buttons. It can request a transition in [methodname]`beforeEnter()`. The following checkout layout shows its steps in order. It also sets an attribute that tells the CSS which way to slide:
+
+[source,java]
+----
+public class CheckoutLayout extends Div
+        implements RouterLayout, BeforeEnterObserver {
+
+    // The steps of the checkout, in order
+    private static final List<Class<? extends Component>> STEPS = List.of(
+            CartView.class, ShippingView.class, PaymentView.class);
+
+    private final Div page = new Div();
+    private int currentStep = -1; // No step shown yet
+
+    public CheckoutLayout() {
+        addClassName("checkout-layout");
+        page.addClassName("checkout-page");
+        add(page);
+    }
+
+    @Override
+    public void beforeEnter(BeforeEnterEvent event) {
+        int target = STEPS.indexOf(event.getNavigationTarget());
+        if (currentStep >= 0 && target >= 0 && target != currentStep) {
+            UI.getCurrent().enableViewTransition();
+            getElement().setAttribute("data-direction",
+                    target > currentStep ? "forward" : "back");
+        }
+        currentStep = target;
+    }
+
+    @Override
+    public void showRouterLayoutContent(HasElement content) {
+        if (content != null) {
+            page.getElement().appendChild(content.getElement());
+        }
+    }
+}
+----
+
+Entering the checkout from another view isn't animated, because the layout is new then and has no current step. The CSS names the element that holds the step, and picks the animation by the direction:
+
+[source,css]
+----
+.checkout-page {
+    view-transition-name: checkout-page;
+}
+
+:root:has(.checkout-layout[data-direction="forward"])::view-transition-old(checkout-page) {
+    animation: 300ms ease-in both out-to-left;
+}
+
+:root:has(.checkout-layout[data-direction="forward"])::view-transition-new(checkout-page) {
+    animation: 300ms ease-out both in-from-right;
+}
+
+@keyframes out-to-left {
+    to {
+        opacity: 0;
+        transform: translateX(-30%);
+    }
+}
+
+@keyframes in-from-right {
+    from {
+        opacity: 0;
+        transform: translateX(30%);
+    }
+}
+----
+
+The `back` direction follows the same pattern, with the slide going the other way.
+
+
+[[animate-pushed-updates]]
+=== Animate Pushed Updates
+
+An update that a background thread makes through a signal can be animated as well. The <<{articles}/flow/ui-state/effects-computed#contextual-effects,effect>> that applies the change to the UI runs under the session lock, before the server pushes the response. Skip its first run, so that the first rendering isn't animated:
+
+[source,java]
+----
+Signal.effect(this, context -> {
+    List<Team> ranked = ranked(standings.get());
+    if (!context.isInitialRun()) {
+        getUI().ifPresent(UI::enableViewTransition);
+    }
+    table.removeAll();
+    ranked.forEach(team -> table.add(rowFor(team)));
+});
+----
+
+This requires <<{articles}/flow/advanced/server-push#,server push>>.
+
+
+== Limitations
+
+* A visibility change with [methodname]`setVisible()` is applied before the browser takes its snapshot of the old state, so it isn't animated. Add and remove the components, or use [methodname]`replace()`, instead.
+* The transition covers every change in the response and the whole page. A change that another part of the UI makes in the same response is animated too, and every named element on the page takes part.
+* The server isn't told whether the browser animated the changes, or when the animation finished.
+* The rows of a [classname]`Grid` can't have names of their own, because the grid reuses its row elements for other items. The grid can only animate as a whole.
