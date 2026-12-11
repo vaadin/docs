@@ -6,14 +6,42 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// Each repo lists the URLs to clone from, in order. Some Flow tags (e.g.
+// pre-releases built from a security fix) only exist in the private
+// flow-security-fixes repository, so it is tried when the tag is not in Flow.
 const REPOS = [
-  { name: 'flow', url: 'https://github.com/vaadin/flow.git', artifact: 'com.vaadin:flow-server' },
+  {
+    name: 'flow',
+    urls: [
+      'https://github.com/vaadin/flow.git',
+      'https://github.com/vaadin/flow-security-fixes.git',
+    ],
+    artifact: 'com.vaadin:flow-server',
+  },
   {
     name: 'flow-components',
-    url: 'https://github.com/vaadin/flow-components.git',
+    urls: ['https://github.com/vaadin/flow-components.git'],
     artifact: 'com.vaadin:vaadin-flow-components-base',
   },
 ];
+
+// Reading the private repositories needs a token with access to them. It is
+// passed to git as an HTTP header in the environment, so that it shows up
+// neither on the command line nor in error messages.
+function gitEnv() {
+  const token = process.env.GITHUB_TOKEN;
+  if (!token) {
+    return process.env;
+  }
+  const basic = Buffer.from(`x-access-token:${token}`).toString('base64');
+  return {
+    ...process.env,
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader',
+    GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${basic}`,
+    GIT_TERMINAL_PROMPT: '0',
+  };
+}
 
 // Feature flags to exclude from both undocumented and stale checks
 const EXCLUDED_FLAGS = new Set(['copilotExperimentalFeatures']);
@@ -52,14 +80,22 @@ function resolveVersions() {
   return versions;
 }
 
-function cloneRepo(url, tag, dest) {
-  try {
-    execSync(`git clone --bare --single-branch --branch ${tag} --depth 1 ${url} ${dest}`, {
-      stdio: 'pipe',
-    });
-  } catch (e) {
-    throw new Error(`Failed to clone ${url} (tag: ${tag}): ${e.stderr?.toString().trim()}`);
+// Clone the tag from the first of the URLs that has it; return that URL.
+function cloneRepo(urls, tag, dest) {
+  const errors = [];
+  for (const url of urls) {
+    try {
+      execSync(`git clone --bare --single-branch --branch ${tag} --depth 1 ${url} ${dest}`, {
+        stdio: 'pipe',
+        env: gitEnv(),
+      });
+      return url;
+    } catch (e) {
+      errors.push(`${url}: ${e.stderr?.toString().trim()}`);
+      rmSync(dest, { recursive: true, force: true });
+    }
   }
+  throw new Error(`Failed to clone tag ${tag} from any of:\n${errors.join('\n')}`);
 }
 
 function gitShow(repoPath, path) {
@@ -218,8 +254,8 @@ function main() {
   for (const repo of REPOS) {
     const tag = versions[repo.name];
     const dest = join(tmpDir, `${repo.name}.git`);
-    cloneRepo(repo.url, tag, dest);
-    console.log(`  ${repo.name} (${tag}):`);
+    const url = cloneRepo(repo.urls, tag, dest);
+    console.log(`  ${repo.name} (${tag}, from ${url}):`);
     const flags = extractRepoFeatureFlags(dest, repo.name);
     console.log(`  ${repo.name}: found ${flags.length} feature flag(s)`);
     allRepoFlags.push(...flags);
