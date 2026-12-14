@@ -308,7 +308,7 @@ function main() {
 
   if (released.length > 0) {
     console.error(
-      `\nUpcoming feature flags that are now released, remove them from UPCOMING_FLAGS (${released.length}):`
+      `\nUpcoming feature flags that the Vaadin version now declares; remove them from UPCOMING_FLAGS (${released.length}):`
     );
     for (const id of released) {
       console.error(`  - ${id}`);
