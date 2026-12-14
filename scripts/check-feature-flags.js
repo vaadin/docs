@@ -52,6 +52,19 @@ function resolveVersions() {
   return versions;
 }
 
+function tagExists(url, tag) {
+  try {
+    execSync(`git ls-remote --exit-code --tags ${url} refs/tags/${tag}`, { stdio: 'pipe' });
+    return true;
+  } catch (e) {
+    // Exit code 2 means the remote answered and has no such tag
+    if (e.status === 2) {
+      return false;
+    }
+    throw new Error(`Failed to list tags of ${url}: ${e.stderr?.toString().trim()}`);
+  }
+}
+
 function cloneRepo(url, tag, dest) {
   try {
     execSync(`git clone --bare --single-branch --branch ${tag} --depth 1 ${url} ${dest}`, {
@@ -211,6 +224,16 @@ function main() {
 
   // Resolve versions from Maven dependency tree
   const versions = resolveVersions();
+
+  // A version can be on Maven Central before its tag is pushed, and comparing
+  // against only some of the repos would report their flags as stale
+  const missing = REPOS.filter((repo) => !tagExists(repo.url, versions[repo.name]));
+  if (missing.length > 0) {
+    for (const repo of missing) {
+      console.log(`::warning::Tag ${versions[repo.name]} not found in ${repo.url}, skipping the feature flag check`);
+    }
+    return;
+  }
 
   // Clone repos and extract feature flags
   console.log('Cloning repos...');
