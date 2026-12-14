@@ -163,3 +163,11 @@ reference that pointed at them:
 Check that the target section still covers what the link promises. A link
 whose label names something the section no longer explains is as broken as one
 whose anchor no longer exists.
+
+Links from outside the documentation break too, and you can't update them in
+the same change. The product repositories link to sections, for example from
+the documentation URL of a feature flag. Search them for the old anchor as
+well. When something outside the documentation links to it, keep the old anchor
+with an inline anchor at the start of the heading:
+`== [[old-anchor]]New Heading`. The section keeps the anchor of its new text,
+and both anchors lead to it.

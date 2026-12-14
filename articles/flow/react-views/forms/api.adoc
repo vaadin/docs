@@ -107,3 +107,90 @@ The package also has a validator class for each Bean Validation constraint that 
 A generated form model, such as `PersonModel`, is both a value and a type with the same name. Pass the value to the hooks, and use the type for the properties of components that get a part of the form.
 
 The `$defaultValue` symbol from `@vaadin/hilla-models` gives the default value of a model, such as `PersonModel[$defaultValue]`.
+
+
+[[building-models]]
+=== Building Models
+
+Use the models that Vaadin generates for the Java types of browser-callable services. Don't build models by hand: the functions of `m`, the default export of `@vaadin/hilla-models`, are there for the code that Vaadin generates from Java classes. This section describes them so that you can read the generated code. To change a model, change the Java class that it's generated from.
+
+The package also exports the models that these functions build on:
+
+[cols="1,2"]
+|===
+| Model | Used for
+
+| [classname]`StringModel`, [classname]`NumberModel`, [classname]`BooleanModel`
+| Java strings, numbers, and booleans in generated models, and the types transferred as strings, such as dates and times. See <<../browser-callable-services/type-conversion#,Type Conversion>>.
+
+| [classname]`ObjectModel`
+| A type that the browser or the framework provides, such as a file or a signal. Also the return type in `m.lazy()`, see below.
+
+| [classname]`Model`
+| A value of any type, such as a Java `Object` or a type variable.
+
+| [classname]`ArrayModel`, [classname]`RecordModel`, [classname]`EnumModel`
+| The bases of the models that `m.array()`, `m.record()`, and `m.enum()` create.
+|===
+
+These functions create models:
+
+[cols="1,2"]
+|===
+| Function | Creates
+
+| `m.object<T>(name)`
+| The model of an object of type `T`, with a [methodname]`property()` call for each property of `T`, finished with [methodname]`build()`.
+
+| `m.extend(base)`
+| The model of a Java subclass: the properties of the base model, which is the model of the superclass, and the ones that the subclass adds. It's named with [methodname]`object<T>()` and finished with [methodname]`build()`. [since:com.vaadin:vaadin@V25.4]#The base can also be a function that returns the model#, see below.
+
+| `m.enum(enumObject, name)`
+| The model of a TypeScript enum.
+
+| [since:com.vaadin:vaadin@V25.4]#`m.literal(value)`#
+| A model that accepts only the given string, number, or boolean. In a <<../browser-callable-services/type-conversion#polymorphic-types,polymorphic type>> whose subtype name is stored in a property, generated models use it for that property. Only the model of a class that [annotationname]`@JsonSubTypes` names has it, so that the default value of the model already says which subtype it is. A named class that has named subtypes of its own also accepts their names, so the literals are combined with `m.union()`, whose default value is the class's own name. A class that `@JsonSubTypes` doesn't name, such as a base type that isn't listed among its own subtypes, has no such property.
+
+| `m.union(...models)`
+| A model that accepts the values of any of the given models. Generated models use it to combine the `m.literal()` models of a class's own subtype name and the names of its named subtypes, such as `m.union(m.literal('email'), m.literal('html-email'))`.
+|===
+
+These functions derive a model from another one:
+
+[cols="1,2"]
+|===
+| Function | Derives
+
+| `m.optional(model)`
+| A model whose value can be `undefined`, such as a nullable Java property. A property with this model defaults to `undefined`.
+
+| `m.array(model)`
+| The model of an array whose items have the given model. Its default value is an empty array.
+
+| [since:com.vaadin:vaadin@V25.4]#`m.record(model)`#
+| The model of an object with string keys whose values have the given model, such as a Java `Map<String, V>`. Its default value is an empty object.
+
+| `m.constrained(model, ...constraints)`
+| The model with the given validation constraints added, such as `NotBlank()`. These constraints are functions from `@vaadin/hilla-models`, not the validator classes of `@vaadin/hilla-lit-form` described in <<#validation-types,Validation Types>>.
+
+| `m.meta(model, metadata)`
+| The model with the given metadata: `jvmType` for the Java type that it was generated from, and `annotations` for the Java annotations of the value, each with its `jvmType` and `attributes`. The `$meta` symbol from `@vaadin/hilla-models` gives the metadata of a model, such as `PersonModel.email[$meta]`. A generated model of a bean has no metadata of its own.
+|===
+
+A model that refers to a model that isn't built yet uses one of these:
+
+[cols="1,2"]
+|===
+| Function | Refers to
+
+| `m.self`
+| The model of the object that's being built, for a property that holds a value of the same type, such as `m.optional(m.self)`.
+
+| [since:com.vaadin:vaadin@V25.4]#`m.lazy(() => model)`#
+| A model that's read only when the property is first used. Generated models use it when the models refer back to each other, directly or through other models, since their modules then import each other. The function has a return type, because the types of models in a cycle can't be inferred from each other. It's [classname]`ObjectModel` with the object type, as in `m.lazy((): ObjectModel<Person> => PersonModel)`.
+
+| [since:com.vaadin:vaadin@V25.4]#`m.extend(() => base)`#
+| Extends a base model that's read only when the extending model is first used. Generated models use it when the base model refers back to the extending model, directly or through other models.
+|===
+
+With any of these, every cycle of models has to pass through an optional property, an array, or a record. Those don't read the model they refer to for their default value. A required object property reads the default value of its model, so a cycle of required properties never ends. For [methodname]`m.self`, that means wrapping it, as in `m.optional(m.self)` or `m.array(m.self)`.
