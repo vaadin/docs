@@ -210,8 +210,7 @@ List a new theme variant in the variant table on the component's
 Add every new feature flag of Flow and Flow Components to
 `articles/flow/configuration/feature-flags.adoc`, and remove the entry when the
 flag is removed. A page documenting a flagged feature names the flag and links
-to that page. If the Vaadin version the docs build against doesn't have the
-flag yet, also add it to `UPCOMING_FLAGS` in `scripts/check-feature-flags.js`.
+to that page.
 
 ## Commit & PR Hygiene
 

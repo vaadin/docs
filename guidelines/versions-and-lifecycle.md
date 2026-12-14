@@ -64,11 +64,6 @@ feature flags, with a one-line description. The Check Feature Flags
 workflow fails when a flag is missing from the page or when the page lists a
 flag that no longer exists.
 
-If the Vaadin version the docs build against doesn't have a documented flag
-yet, add the flag to `UPCOMING_FLAGS` in `scripts/check-feature-flags.js`, so
-the workflow doesn't report it as stale. The workflow fails once that version has the flag;
-remove it from `UPCOMING_FLAGS` then.
-
 A page documenting a feature behind a flag names the flag, shows the line to
 add to `src/main/resources/vaadin-featureflags.properties`, and links to the
 feature flags page. When the flag is removed because the feature became

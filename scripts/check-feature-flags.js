@@ -18,11 +18,6 @@ const REPOS = [
 // Feature flags to exclude from both undocumented and stale checks
 const EXCLUDED_FLAGS = new Set(['copilotExperimentalFeatures']);
 
-// Flags documented ahead of the Vaadin release that adds them. They are not
-// reported as stale; the check fails once the version the docs build against
-// has them, so that they get removed from this list.
-const UPCOMING_FLAGS = new Set(['viewTransitions']);
-
 const SPI_SERVICE = 'META-INF/services/com.vaadin.experimental.FeatureFlagProvider';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -57,14 +52,27 @@ function resolveVersions() {
   return versions;
 }
 
-function cloneRepo(url, tag, dest) {
-  try {
-    execSync(`git clone --bare --single-branch --branch ${tag} --depth 1 ${url} ${dest}`, {
-      stdio: 'pipe',
-    });
-  } catch (e) {
-    throw new Error(`Failed to clone ${url} (tag: ${tag}): ${e.stderr?.toString().trim()}`);
+// A release is checked against its tag. A snapshot such as 25.5-SNAPSHOT has no
+// tag, so it is checked against the branch of its minor, or against main while
+// that minor is still developed there.
+export function gitRefsFor(version) {
+  const snapshot = /^(\d+\.\d+)(?:\.\d+)?-SNAPSHOT$/.exec(version);
+  return snapshot ? [snapshot[1], 'main'] : [version];
+}
+
+function cloneRepo(url, version, dest) {
+  const errors = [];
+  for (const ref of gitRefsFor(version)) {
+    try {
+      execSync(`git clone --bare --single-branch --branch ${ref} --depth 1 ${url} ${dest}`, {
+        stdio: 'pipe',
+      });
+      return ref;
+    } catch (e) {
+      errors.push(`${ref}: ${e.stderr?.toString().trim()}`);
+    }
   }
+  throw new Error(`Failed to clone ${url} for ${version}:\n${errors.join('\n')}`);
 }
 
 function gitShow(repoPath, path) {
@@ -198,20 +206,14 @@ export function parseArticleFlags(adoc) {
 }
 
 // Compares the flags declared in the framework with the ones listed in the
-// article. Returns the flags missing from the article (undocumented), the
-// listed flags that the framework doesn't declare (stale), and the upcoming
-// flags that the framework now declares (released).
-export function compareFlags(
-  repoFlags,
-  articleFlags,
-  { excluded = EXCLUDED_FLAGS, upcoming = UPCOMING_FLAGS } = {}
-) {
+// article. Returns the flags missing from the article (undocumented) and the
+// listed flags that the framework doesn't declare (stale).
+export function compareFlags(repoFlags, articleFlags, excluded = EXCLUDED_FLAGS) {
   const documented = new Set([...articleFlags].filter((id) => !excluded.has(id)));
   const repoFlagSet = new Set(repoFlags);
   return {
     undocumented: repoFlags.filter((id) => !documented.has(id) && !excluded.has(id)),
-    stale: [...documented].filter((id) => !repoFlagSet.has(id) && !upcoming.has(id)),
-    released: [...upcoming].filter((id) => repoFlagSet.has(id)),
+    stale: [...documented].filter((id) => !repoFlagSet.has(id)),
   };
 }
 
@@ -239,10 +241,10 @@ function main() {
   console.log('Cloning repos...');
   const allRepoFlags = [];
   for (const repo of REPOS) {
-    const tag = versions[repo.name];
+    const version = versions[repo.name];
     const dest = join(tmpDir, `${repo.name}.git`);
-    cloneRepo(repo.url, tag, dest);
-    console.log(`  ${repo.name} (${tag}):`);
+    const ref = cloneRepo(repo.url, version, dest);
+    console.log(`  ${repo.name} (${ref}):`);
     const flags = extractRepoFeatureFlags(dest, repo.name);
     console.log(`  ${repo.name}: found ${flags.length} feature flag(s)`);
     allRepoFlags.push(...flags);
@@ -258,7 +260,7 @@ function main() {
   const articleFlags = parseArticleFlags(adoc);
   console.log(`  article: found ${articleFlags.size} feature flag(s)`);
 
-  const { undocumented, stale, released } = compareFlags(allRepoFlags, articleFlags);
+  const { undocumented, stale } = compareFlags(allRepoFlags, articleFlags);
   let failed = false;
 
   if (undocumented.length > 0) {
@@ -272,19 +274,6 @@ function main() {
   if (stale.length > 0) {
     console.error(`\nStale feature flags in article (${stale.length}):`);
     for (const id of stale) {
-      console.error(`  - ${id}`);
-    }
-    console.error(
-      'If a flag is documented ahead of the Vaadin release that adds it, add it to UPCOMING_FLAGS in scripts/check-feature-flags.js.'
-    );
-    failed = true;
-  }
-
-  if (released.length > 0) {
-    console.error(
-      `\nUpcoming feature flags that are now released, remove them from UPCOMING_FLAGS (${released.length}):`
-    );
-    for (const id of released) {
       console.error(`  - ${id}`);
     }
     failed = true;
