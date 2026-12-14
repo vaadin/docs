@@ -70,11 +70,197 @@ UI.getCurrentOrThrow().getPage().retrieveExtendedClientDetails(details -> {
 });
 ----
 
+[role="since:com.vaadin:vaadin@V25.3"]
+=== Browser Time
+
+[methodname]`getBrowserTime()` returns the current time of the browser as an [classname]`Instant`. It isn't entirely accurate, since it's derived from the round-trip to the client, but it's close enough for most purposes.
+
+The returned instant is a point on the time line and carries no time zone. To get the date and time as shown on the end user's computer, combine it with the browser's time zone, which [methodname]`getZoneId()` returns:
+
+.Getting the date and time shown in the browser
+[source,java]
+----
+UI.getCurrentOrThrow().getPage().retrieveExtendedClientDetails(details -> {
+    ZonedDateTime browserDateTime = details.getBrowserTime()
+            .atZone(details.getZoneId());
+    handleBrowserDateTime(browserDateTime);
+});
+----
+
+[methodname]`getZoneId()` never returns `null`. It resolves the time zone ID the browser reported through [methodname]`getTimeZoneId()`, and falls back to a fixed offset built from the browser's reported time zone offset when the browser reported no ID, or one the JVM doesn't recognize.
+
+[NOTE]
+The older [methodname]`getCurrentDate()` method is deprecated for removal. It returns a [classname]`Date` in the server's default time zone, which is rarely what's wanted; use [methodname]`getBrowserTime()` instead.
+
+
+[role="since:com.vaadin:vaadin@V25.3"]
+=== Platform Detection
+
+[methodname]`getNavigatorPlatform()` returns the platform string the browser reports, or `null` if it reported none. Prefer feature detection over branching on it: the value is unreliable, and an iPad running iPadOS reports `MacIntel`, exactly like a desktop Mac.
+
+For that reason, the [methodname]`isIOS()` and [methodname]`isIPad()` methods are deprecated. Use feature detection, or inspect [methodname]`getNavigatorPlatform()` directly if you need the raw value.
+
 == Executing JavaScript in the Browser
 
-You can use server-side Java to execute JavaScript snippets in the browser.
-You can also pass parameters to the executed script as variables named `$0`, `$1`, and so on.
+You can use server-side Java to execute JavaScript in the browser, in one of these ways:
+
+- *Declare it in a Java interface*, and run it through [methodname]`Page.executeJs(Class)`, as described in <<#declaring-javascript-in-java,Declaring JavaScript in Java>>. The build collects the declaration into the frontend bundle, so nothing is compiled from a string in the browser, and the call works under a <<{articles}/flow/security/protections/content-security-policy#vaadin-strict-csp,strict Content Security Policy>>. Use this way in new applications and add-ons. [since:com.vaadin:vaadin@V25.4]#To call what a JavaScript module exports, declare it the same way and run it through [methodname]`Page.executeModuleJs(Class)`#, as described in <<#calling-a-module,Calling What a JavaScript Module Exports>>.
+- *Pass it as a string* to [methodname]`Page.executeJs(String, Object...)`, as described in <<#running-a-javascript-expression,Running a JavaScript Expression>>. The browser compiles the string, so a strict Content Security Policy blocks it. The method is supported, and existing code that doesn't need such a policy can keep using it.
+
+For JavaScript that works on a particular element rather than on the page as a whole, use the Element API instead (see <<{articles}/flow/component-internals/element-api/calling-javascript#,Calling JavaScript from the Server>>).
+
+
+[role="since:com.vaadin:vaadin@V25.4"]
+=== Declaring JavaScript in Java
+
+[methodname]`Page.executeJs(Class)` runs the JavaScript that an interface annotated with [annotationname]`@JsDefinition` declares, instead of a string expression. The interface also extends [interfacename]`JsInvokers`, the same as one passed to [methodname]`Element.executeJs(Class)`. It returns an implementation of the interface, and calling a method of that implementation queues the JavaScript the method declares with [annotationname]`@JsExpression`, with the arguments of the call available as `$0`, `$1`, and so on. Every method needs the annotation here. With [methodname]`Element.executeJs(Class)`, a method without it calls the JavaScript function of the same name on the element, but JavaScript run through the page has no element, so an interface with such a method is refused. What such an interface may contain is described in <</flow/component-internals/element-api/calling-javascript#declaring-javascript,Declaring JavaScript in Java>>.
+
+The JavaScript runs on nothing in particular, since page-level JavaScript works with global browser APIs, where the JavaScript of [methodname]`Element.executeJs(Class)` runs on the element it was obtained from. A method that declares a return value answers with a [classname]`PendingJavaScriptResult`, or with a [classname]`JavaScriptResult` with a type argument, the same way a declaration on an element does (see <</flow/component-internals/element-api/calling-javascript#typed-results,Typed Results>>).
+
+A method can still take an element as an argument. Its first [classname]`Element`, other [classname]`Node`, or [classname]`Component` parameter without [annotationname]`@OptionalElement` is then the owner of the call, and the call is handled like one made on that element (see <<#call-owner,Calls Owned by an Element>>).
+
+.Opening the browser's print dialog
+[example]
+====
+[source,java]
+----
+@JsDefinition
+public interface PrintJs extends JsInvokers {
+
+    @JsExpression("window.print()")
+    void print();
+}
+----
+
+[source,java]
+----
+printButton.addClickListener(event -> UI.getCurrentOrThrow()
+        .getPage().executeJs(PrintJs.class).print());
+----
+====
+
+The browser prints the whole page by default. To print only part of it, add a class name like `printable` to the component to print, and hide everything else with a print media query in your stylesheet:
+
+[source,css]
+----
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  .printable,
+  .printable * {
+    visibility: visible;
+  }
+
+  .printable {
+    position: absolute;
+    inset: 0 auto auto 0;
+  }
+}
+----
+
+
+[[calling-a-module]]
+[role="since:com.vaadin:vaadin@V25.4"]
+=== Calling What a JavaScript Module Exports
+
+[methodname]`Page.executeModuleJs(Class)` runs the JavaScript of an interface that extends [interfacename]`JsModuleInvokers` instead of [interfacename]`JsInvokers`. The interface names its module with exactly one [annotationname]`@JsDefinitionImport` that imports no names, and in the JavaScript of each method, `this` is that module. A method without [annotationname]`@JsExpression` calls the export of the same name, so `void init(Element chart);` runs `this.init($0)`.
+
+.Calling the exports of a component connector
+[example]
+====
+[source,java]
+----
+@JsDefinition
+@JsDefinitionImport(from = "./my-chart.js")
+public interface MyChartConnector extends JsModuleInvokers {
+
+    void init(@OptionalElement Element chart);
+}
+----
+
+[source,java]
+----
+chart.addAttachListener(event -> event.getUI().getPage()
+        .executeModuleJs(MyChartConnector.class)
+        .init(chart.getElement()));
+----
+====
+
+`this` is the namespace object of the module, the same as `import * as module` gives in JavaScript, so it has the named exports of the module. A default export is reached as `this.default`. The namespace object can't be changed: setting a property on it throws a JavaScript `TypeError`. The interface can import more modules by name, with more [annotationname]`@JsDefinitionImport` annotations that set `defaultExport`, `namespace`, or `exports`. For example, `@JsDefinitionImport(from = "./chart-format.js", exports = "formatLabel")` lets a method annotated with `@JsExpression("this.setLabelFormatter($0, formatLabel)")` use `formatLabel`. See <<{articles}/flow/component-internals/element-api/calling-javascript#importing-module-exports,Importing Module Exports>> for the attributes, how the `from` path resolves, and what happens when the build can't find a module, including the one that's `this`.
+
+The call doesn't run on an element, so pass one as an argument where the JavaScript needs it, as `init()` does above. Its element parameter is annotated with [annotationname]`@OptionalElement`, so the call installs the connector before the other calls of the chart. In exchange, the element arrives as `null` when it isn't attached at the time the call is sent. Making the call from an attach listener, as the example does, avoids that. How the element argument affects when the call is sent is described in <<#call-owner,Calls Owned by an Element>>.
+
+Imports aren't inherited: an inherited method's module is the one named by the interface that declares the method, not by the interface it's called through. Each interface that declares methods of the definition, including one the definition only extends, needs its own [annotationname]`@JsDefinitionImport` without names. An interface that declares no methods of its own, such as a definition that only inherits them, must not have any [annotationname]`@JsDefinitionImport`.
+
+An interface extends only one of [interfacename]`JsInvokers`, [interfacename]`JsModuleInvokers`, and [interfacename]`JsSnippets`, so a module definition can't also run JavaScript on an element or be passed to [methodname]`JsSnippets.of()`, and it can't be annotated with [annotationname]`@JsStringFallback`, since a string expression has no module to run as `this`.
+
+[[module-loading]]
+==== When the Modules Load
+
+The modules that a [interfacename]`JsModuleInvokers` interface imports are loaded with the views that use the interface, the same way as the modules of any other definition (see <<{articles}/flow/component-internals/element-api/calling-javascript#module-reachability,Loading the Modules with the Views>>). A call therefore doesn't wait for its modules. A call without an owner runs before the calls made after it in the same round trip, and a call with an owner runs in the order of the calls of its element (see <<#call-owner,Calls Owned by an Element>>). This matters for connector code, which sets up an element that later calls rely on.
+
+In a production build that optimizes the bundle, a call fails with an error that names the module when no view that reaches the interface has been loaded. A [annotationname]`@JsModule` of a component that no shown view reaches has the same problem. See <<{articles}/flow/component-internals/element-api/calling-javascript#module-reachability,Loading the Modules with the Views>> for how the build finds the views, and how to fix it with [annotationname]`@Uses`.
+
+A few cases still run out of order. Neither is specific to this interface:
+
+- A call made with [methodname]`Element.executeJs(Class)` before a module call without an owner in the same round trip still runs after it, since element calls are queued when the response is written, while page calls without an owner are queued when they're made. To reset an element and then set it up through a module, do the reset in an earlier round trip, or through the page with its element parameter annotated with [annotationname]`@OptionalElement`.
+- The browser waits for the chunks it needs before it runs the calls of a response. If a chunk takes longer than the <<{articles}/flow/configuration/properties#,`maxMessageSuspendTimeout`>> setting, a newer message from the server can be handled first.
+
+A [annotationname]`@JsModule` on the interface only loads a module for its side effects. The calls don't get anything from it.
+
+
+[[call-owner]]
+[role="since:com.vaadin:vaadin@V25.4"]
+=== Calls Owned by an Element
+
+This applies to both [methodname]`Page.executeJs(Class)` and [methodname]`Page.executeModuleJs(Class)`. The owner of the call is the first [classname]`Element`, other [classname]`Node`, or [classname]`Component` parameter that isn't annotated with [annotationname]`@OptionalElement`. Annotating the method itself with [annotationname]`@OptionalElement` gives its calls no owner at all. Otherwise, a method with more than one such parameter without the annotation is refused, since the owner of a call would be ambiguous.
+
+A call that has an owner is handled like a call made on the owner with [methodname]`Element.executeJs(Class)`:
+
+- It's held on the server while the owner isn't attached or isn't visible, so the data that a call for a hidden component carries doesn't reach the browser.
+- It's queued when the response is written, in the order the calls of the owner were made. It therefore runs after the page calls without an owner that are made in the same round trip, even the ones made after it.
+- If the owner is detached before the response is written, the call waits until the owner is attached again. Once queued, it's discarded if the owner is detached.
+- While the owner is disabled, the result that the browser returns for the call is ignored, so neither handler of the result is called.
+
+Whether a call survives a detach depends on whether a response was written in between, so don't rely on the calls made before the owner was detached. Set the owner up again when it's attached. Calls that waited for the owner are queued ahead of the owner's calls made by its component's attach listeners or [methodname]`onAttach()`. To keep a setup call first, annotate each of its element parameters with [annotationname]`@OptionalElement`.
+
+A call without an owner is queued when it's made, and sent with the next response. That's the case for a method without element parameters, for a method annotated with [annotationname]`@OptionalElement`, and for a method whose element parameters are all annotated with it. An element that doesn't own the call arrives as `null` when it isn't attached at the time the call is sent. A method that can be called while that element is detached guards against it with [annotationname]`@JsExpression`, such as `@JsExpression("if ($0) this.init($0)")`. A hidden element arrives as the element itself. If the element or one of its parents has been hidden ever since the element was attached, the browser receives the call, but runs it only once the element is made visible.
+
+Annotate every element parameter of a setup call with [annotationname]`@OptionalElement` when the call has to run before the other calls of the element, as `init()` does in the <<#calling-a-module,connector example>>. Installing a connector is such a call. The call then runs ahead of the calls of the element made in the same round trip, and of the calls that waited for the element to be attached again. The call is also sent while the element is hidden. Pass it only the element and configuration that the user may see at any time. Send the data that the component shows in a call that the element owns, such as [methodname]`setData()` in the following example. Vaadin holds that call while the element is hidden.
+
+.A call owned by one element that also passes another
+[source,java]
+----
+@JsDefinition
+@JsDefinitionImport(from = "./my-chart.js")
+public interface MyChartConnector extends JsModuleInvokers {
+
+    // Held while the chart is hidden, since it carries the chart data
+    void setData(Element chart, ArrayNode data);
+
+    // Held while the chart is hidden, whatever state the legend is in.
+    // The legend arrives as null when it isn't attached.
+    @JsExpression("if ($1) this.linkLegend($0, $1)")
+    void linkLegend(Element chart, @OptionalElement Element legend);
+}
+----
+
+Only a parameter whose type is [classname]`Element`, [classname]`Node`, or [classname]`Component`, or a subtype of one, can own a call. An element passed through a parameter of another type, such as `Object` or [interfacename]`HasElement`, never owns a call. Neither does one inside an array, a collection, or a variadic parameter. Neither does an element captured by a snippet or a [classname]`JsFunction` argument. Such an element is sent to the browser even while it's hidden. Annotating such a parameter with [annotationname]`@OptionalElement` is refused, since it can't own a call anyway.
+
+The order described here is the order in which calls are queued. A call doesn't wait for the modules of its interface, so the browser runs the calls in that order, except in the cases listed in <<#module-loading,When the Modules Load>>.
+
+With [methodname]`Element.executeJs(Class)`, the element always owns its calls. An interface with a method annotated with [annotationname]`@OptionalElement` is refused there, and the annotation has no effect on a parameter.
+
+
+=== Running a JavaScript Expression
+
+[methodname]`Page.executeJs(String, Object...)` takes the JavaScript as a string.
+You can pass parameters to the executed script as variables named `$0`, `$1`, and so on.
 Vaadin automatically serializes and escapes the parameter values.
+The browser compiles the expression, so a strict Content Security Policy blocks the call.
+In new code, declare the JavaScript in Java instead, as described in <<#declaring-javascript-in-java,Declaring JavaScript in Java>>.
 
 You can execute JavaScript in the browser and pass parameters as follows:
 
@@ -95,9 +281,11 @@ The supported parameter types are: `String`, `Boolean`, `Integer`, `Double`, `Js
 
 The script is executed after the DOM tree has been updated based on server-side changes.
 The parameter value is `null` for a parameter of type [classname]`Element` that isn't attached after the update (according to the server-side component structure).
+Vaadin doesn't hold this call while an [classname]`Element` parameter is hidden, so the other parameters reach the browser even then. Send the data of a component that can be hidden in a call that its element owns (see <<call-owner,Calls Owned by an Element>>).
 
 The script is executed asynchronously, so you can't directly pass values back to the server.
 Instead, you can use the returned [classname]`PendingJavaScriptResult` instance to add a callback that's called when the result is available.
+
 
 == Scrolling a Component into View
 

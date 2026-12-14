@@ -59,6 +59,12 @@ It manages sessions, gives access to the deployment configuration information, h
 Any further servlet-specific tasks are handled in the corresponding [classname]`VaadinServletService`.
 The service acts as the primary low-level customization layer for processing requests.
 
+You can get the [classname]`VaadinService` globally with [methodname]`VaadinService.getCurrent()`.
+It works while the server handles a request, and inside [methodname]`UI.access()` and [methodname]`VaadinSession.access()`.
+In other cases, such as in a background thread, it returns `null`.
+When the code only runs while a request is handled or inside [methodname]`access()`, use [since:com.vaadin:vaadin@V25.4]#[methodname]`VaadinService.getCurrentOrThrow()`# instead.
+It throws an [classname]`IllegalStateException` rather than returning `null`.
+
 To add custom functionality related to Vaadin Service, you should use a <<service-init-listener#,`VaadinServiceInitListener`>>.
 This listener allows you, among other things, to add a [interfacename]`RequestHandler`, an [interfacename]`IndexHtmlRequestListener` and a [interfacename]`DependencyFilter`.
 
@@ -72,7 +78,12 @@ When a new client connects, it creates a new user session, represented by an ins
 User sessions are stored in the HTTP session and tracked using cookies that are stored in the browser.
 
 You can get the [classname]`VaadinSession` of a [classname]`UI` with [methodname]`getSession()`, or globally with [methodname]`VaadinSession.getCurrent()`.
-It also provides access to the lower-level session object [interfacename]`HttpSession`, through a [classname]`WrappedSession`.
+[methodname]`getSession()` returns `null` if the UI isn't attached to a session.
+[methodname]`VaadinSession.getCurrent()` works while the server handles a request, for example in an event listener, and inside [methodname]`UI.access()` and [methodname]`VaadinSession.access()`.
+In other cases, such as in a background thread, it returns `null`.
+When the code only runs while a session is available, use [since:com.vaadin:vaadin@V25.4]#[methodname]`UI.getSessionOrThrow()` or [methodname]`VaadinSession.getCurrentOrThrow()`# instead.
+They throw an [classname]`IllegalStateException` rather than returning `null`.
+[classname]`VaadinSession` also provides access to the lower-level session object [interfacename]`HttpSession`, through a [classname]`WrappedSession`.
 You can also access the deployment configuration through [classname]`VaadinSession`.
 
 A user session ends after the last [classname]`UI` instance expires or is closed, as described later.
@@ -84,7 +95,8 @@ See <<{articles}/flow/advanced/session-and-ui-init-listener#, Session and UI Lis
 
 ((("UI", "loading")))
 When a browser first accesses a URL mapped to the servlet of a particular UI class, the Vaadin servlet generates a loader page.
-The page loads the client-side engine (widget set), which in turn loads the UI in a separate request to the Vaadin servlet.
+The page loads the client-side engine, which in turn loads the UI in a separate request to the Vaadin servlet.
+[since:com.vaadin:vaadin@V25.3]#The engine is written in TypeScript and is bundled with the rest of the frontend by Vite. Earlier versions loaded an engine compiled from Java with Google Web Toolkit (GWT) from `VAADIN/static/client/`.#
 
 A [classname]`UI` instance is created when the client-side engine makes its first request.
 
@@ -99,7 +111,7 @@ To do this, you need to extend the [classname]`VaadinServlet` and add a [interfa
 You can then add the bootstrap listener to a user session with the
 [methodname]`addIndexHtmlRequestListener()` method when the session is initialized.
 
-Loading the widget set is handled in the loader page with functions defined in a separate [filename]`BootstrapHandler.js` script, whose content is included inline in the page.
+Loading the client-side engine is handled in the loader page with functions defined in a separate [filename]`BootstrapHandler.js` script, whose content is included inline in the page.
 
 [[application.lifecycle.ui-expiration]]
 == UI Expiration
@@ -140,6 +152,9 @@ If you close UIs other than the one associated with the current request, they ar
 This happens after the next request from the particular UI.
 You can make it happen quicker by increasing the UI heartbeat frequency, or immediately by using server push.
 
+If a UI is serving an upload or download when it's closed, it [since:com.vaadin:vaadin@V25.4]#stays attached to its session until that transfer has been handled#.
+See the transfer lifecycle of <<downloads#lifecycle,downloads>> and <<upload-resources#lifecycle,uploads>>.
+
 
 [[application.lifecycle.session-expiration]]
 == User Session Expiration
@@ -175,6 +190,9 @@ You can handle user session expiration on the server side with a [interfacename]
 User session expiration does not imply the underlying HTTP session being invalidated.
 HTTP session invalidation can be performed by invoking [methodname]`invalidate` on the [classname]`WrappedSession` accessible through [classname]`VaadinSession`.
 ====
+
+[since:com.vaadin:vaadin@V25.4]#An upload or download doesn't outlive the session of the UI it's serving#.
+When the session is invalidated, an ongoing transfer is terminated, as described for <<downloads#lifecycle,downloads>> and <<upload-resources#lifecycle,uploads>>.
 
 
 [[application.lifecycle.session-closing]]

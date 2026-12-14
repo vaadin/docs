@@ -1,0 +1,244 @@
+---
+title: Upgrading from Vaadin 25.3
+page-title: How to Upgrade from Vaadin 25.3 to Vaadin 25.4 | Vaadin
+description: Changes needed to upgrade an application from Vaadin 25.3 to Vaadin 25.4.
+meta-description: Upgrade a Vaadin application from 25.3 to 25.4. Covers the version bump, Node.js 26, changed dependencies and APIs, and deprecations to fix before Vaadin 26.
+order: 100
+---
+
+
+= Upgrading from Vaadin 25.3 to 25.4
+
+Vaadin 25.4 is a minor release, and for most applications the upgrade is a version bump. It requires Node.js 26 instead of Node.js 24 for building the frontend. The other system requirements are the same as for Vaadin 25.3. This page lists the changes that can still need attention, followed by the deprecations to act on before Vaadin 26.
+
+For what's new in Vaadin 25.4, see the link:https://github.com/vaadin/platform/releases/tag/25.4.0[release notes]. If you're upgrading from Vaadin 24, follow <<index#,Upgrading from Vaadin 24>> first, and then this page.
+
+
+== Update the Version
+
+Set the Vaadin version in the [filename]`pom.xml` or [filename]`gradle.properties` file:
+
+[.example]
+--
+[source,xml]
+----
+<source-info group="pom.xml"></source-info>
+<vaadin.version>25.4.0</vaadin.version>
+----
+[source,properties]
+----
+<source-info group="gradle.properties"></source-info>
+vaadinVersion=25.4.0
+----
+--
+
+Use the latest 25.4 maintenance release, if one is available. See the link:https://github.com/vaadin/platform/releases[list of releases on GitHub].
+
+
+== Build and Dependencies
+
+Node.js 26::
+The build needs Node.js 26. If the installed Node.js is older, Vaadin downloads Node.js 26 into the [filename]`~/.vaadin` directory. On minimal Linux images, such as slim Docker base images, install the `libatomic1` package, which the Node.js 26 binaries need, or the package with the same library for your distribution. Update CI configurations and scripts that reference a Node.js 24 installation.
+
+Spring dependencies::
+The `vaadin-spring` artifact no longer brings in Spring MVC, Spring WebSocket, and Hibernate Validator. The Vaadin Spring Boot starter includes them, so applications that use it need no changes. If your Spring Boot application depends on `vaadin-spring` without the starter, add `spring-boot-starter-webmvc`, `spring-boot-starter-websocket`, and `spring-boot-starter-validation`. A Spring application without Spring Boot declares `spring-webmvc` itself, `spring-websocket` for push over WebSocket, and a Bean Validation implementation, such as `org.hibernate.validator:hibernate-validator`, for Bean Validation. Without Spring WebSocket, push can't use WebSocket in an embedded server and falls back to long polling. See <<index#spring-dependencies-of-the-vaadin-spring-integration, Spring Dependencies of the Vaadin Spring Integration>>.
+
+Spring Framework versions::
+The `vaadin-bom` no longer manages the versions of Spring Framework, Micrometer, and Tomcat. Spring Boot applications get them from Spring Boot. A Spring application without Spring Boot has to manage them itself, for example by importing the `spring-framework-bom`.
+
+JNA::
+The `vaadin-bom` no longer manages the versions of the JNA artifacts, `net.java.dev.jna:jna` and `net.java.dev.jna:jna-platform`. An application that uses JNA gets the version from its other dependencies. Declare the version yourself if you need a specific one.
+
+Quarkus::
+The Vaadin Quarkus extension needs Quarkus 3.40.2 or later. Update the `quarkus.platform.version` property, and follow the Quarkus migration guides for the versions between, or run `quarkus update`. Native image builds no longer need Jackson 2 as a workaround, so remove it if you added it for that reason. See <<{articles}/compatibility#, Supported Technologies>>.
+
+Jandex indexes::
+Every Vaadin artifact contains its own Jandex index. The `flow-jandex` artifact is removed, so remove any dependency on it. The `vaadin-jandex` and `vaadin-core-jandex` artifacts are deprecated. See <<{articles}/flow/integrations/quarkus#, Quarkus>>.
+
+`gentyref`::
+The `flow-server` artifact no longer depends on `com.vaadin.external:gentyref`. If your code uses the `com.googlecode.gentyref` classes, declare the dependency yourself.
+
+Exotic npm package versions::
+An npm package version that is neither a registry version nor a local path, such as a tarball URL, a git repository, or a `github:` shorthand, is exotic. An [annotationname]`@NpmPackage` with an exotic version, for example in an add-on, fails the build unless you set the `npm.allowExoticVersions` property to `true`. An exotic version in a versions file is ignored with a warning. Versions written directly in [filename]`package.json` aren't affected. See <<{articles}/flow/configuration/development-mode/npm-pnpm-bun#exotic-package-versions, Exotic Package Versions>>.
+
+[annotationname]`@JsModule` with a runtime URL::
+On a component or the application shell, a [annotationname]`@JsModule` value with a runtime URL, such as one with a leading `/`, `context://`, or `https://`, is no longer bundled. It's loaded at runtime instead. To keep bundling a file in the [filename]`frontend` directory, use a relative value, such as `./foo.js`. See <<{articles}/flow/advanced/loading-resources#using-annotations, Using Annotations>>.
+
+
+== Java API Changes
+
+Two-way signal bindings::
+[methodname]`AppLayout.bindDrawerOpened()`, [methodname]`Checkbox.bindIndeterminate()`, and the [methodname]`bindValue()` methods of [methodname]`Grid.asSingleSelect()` and [methodname]`Grid.asMultiSelect()` throw a [classname]`NullPointerException` when the write callback is `null`. Pass a callback that writes the user's change to the signal.
+
+Menu items and buttons with `null` arguments::
+[classname]`MenuBar` and [classname]`SubMenu` have a new [methodname]`addItem(String, DownloadHandler, DownloadTarget)` method. A call that passes `null` for both the tooltip text and the click listener, such as `addItem("Foo", null, null)`, no longer compiles, because the compiler can't choose between this method and [methodname]`addItem(String, String, ComponentEventListener)`. Call `addItem("Foo")` instead, or cast one of the arguments, such as `addItem("Foo", (String) null, null)`. See <<{articles}/components/menu-bar#download-on-click,Download on Click>>.
++
+For the same reason, the new [methodname]`Button(String, DownloadHandler, DownloadTarget)` constructor makes `new Button("Foo", null, null)` stop compiling, because the call is ambiguous with [methodname]`Button(String, Component, ComponentEventListener)`. Call `new Button("Foo")` instead, or cast one of the arguments, such as `new Button("Foo", (Component) null, null)`. See <<{articles}/components/button#download-on-click,Download on Click>>.
+
+Custom handlers for web components and translations::
+[classname]`WebComponentProvider` and [classname]`TranslationFileRequestHandler` implement [interfacename]`SessionlessRequestHandler` instead of extending [classname]`SynchronizedRequestHandler`, so they run without a session. A subclass that overrides [methodname]`synchronizedHandleRequest()` or [methodname]`canHandleRequest()` has to override [methodname]`handleRequest(VaadinRequest, VaadinResponse)` instead, which has no session parameter. See <<{articles}/flow/advanced/service-init-listener#, Service Init Listener>>.
+
+Nullability annotations on [classname]`Element`::
+[classname]`Element` is annotated with JSpecify. The results of [methodname]`getAttribute()`, [methodname]`getParent()`, [methodname]`getProperty(String)`, [methodname]`getProperty(String, String)`, [methodname]`getPropertyRaw()`, and [methodname]`getPropertyBean()` are `@Nullable`. Kotlin treats these annotations as strict, so Kotlin code that uses these results as non-null, such as `element.parent.tag`, no longer compiles and has to handle `null`. Null checkers, such as NullAway, can report new warnings. Java code compiles and runs as before.
+
+Text of [classname]`Element`::
+[methodname]`Element.getText()` and [methodname]`getTextRecursively()` include the text of HTML set through the `innerHTML` property, for example by an [classname]`Html` component, instead of ignoring it. Code that relied on an empty result gets the text instead. See <<{articles}/flow/component-internals/element-api/properties-attributes#, Properties & Attributes>>.
+
+Downloads from an [classname]`Anchor`::
+With `setDownload(false)` or `AttachmentType.INLINE`, a built-in download handler is served inline, so the browser shows the content instead of saving it. Before, the file was saved even without the `download` attribute. Content served inline is rendered on the application's origin. If such an anchor serves files uploaded by users, or other content you don't control, use `setDownload(true)` so that HTML or SVG files aren't rendered. See <<{articles}/flow/advanced/downloads#download-a-file-from-file-system, Download a File from File System>>.
++
+The anchor keeps the choice made with [methodname]`setDownload()` or an [classname]`AttachmentType` when you set the handler afterwards with [methodname]`setHref()`, and when you replace the handler. A handler that calls [methodname]`DownloadEvent.attachment()` or [methodname]`inline()` itself keeps its own choice. Setting a handler no longer calls an override of [methodname]`setDownload()`.
+
+
+== React Views and Browser-Callable Services
+
+TypeScript generator::
+The TypeScript code for browser-callable services is generated in Java, without Node.js. The `@vaadin/hilla-generator-*` packages are removed, except for `@vaadin/hilla-generator-utils`. Vaadin removes the ones it added to [filename]`package.json` itself. Remove any that you added yourself. Custom generator plugins aren't supported.
+
+`hilla-maven-plugin`::
+The `nodeCommand` parameter of the plugin goals is removed. Delete it from the [filename]`pom.xml`.
+
+OpenAPI file::
+The build no longer writes the [filename]`hilla-openapi.json` file. Tools that read it have to use another source. The [classname]`com.vaadin.hilla.OpenAPIUtil` class is removed. To get the classes that browser-callable services use, call [methodname]`EndpointCodeGenerator.getInstance().getClassesUsedInEndpoints()`.
+
+Form models::
+Generated form models, such as `PersonModel`, are constants built with `@vaadin/hilla-models`, instead of classes. The class-based models are removed from `@vaadin/hilla-lit-form`. Code that relies on models being classes has to be updated, and the `javaType` of the model metadata is now `jvmType`. See <<index#form-models-are-constants, Form Models Are Constants>>. The nullability of a Java type is part of the type of its model, so a component property typed as `PersonModel` doesn't accept the model of a nullable `Person`. See <<index#nullability-in-form-model-types, Nullability in Form Model Types>>.
+
+`@index` views::
+A view in an [filename]`@index.tsx` file can't set the `route` property of its view configuration. The build fails if it does. Rename the file, or move it to a directory that matches the route. See <<{articles}/flow/react-views/routing#view-configuration, View Configuration>>.
+
+Libraries no longer included::
+The `hilla-endpoint` and `hilla-typescript-generator` artifacts no longer bring in Swagger, Jackson 2, the Jackson YAML data format, Apache Commons IO, Guava, JavaParser, and `gentyref`. If your code uses any of these libraries, declare the dependency yourself. The [methodname]`ExplicitNullableTypeChecker.isRequired()` overload that takes JavaParser annotation expressions is removed.
+
+
+== Components
+
+Form Layout: labels aside::
+In auto-responsive mode with labels aside, fields placed directly in a Form Layout show their label beside the field when the labels fit. A Form Item isn't needed for this. A field without a label still reserves the label column. Other components, such as buttons, start at the label column. Wrap such components in a Form Item, or style them with the `data-form-layout-has-labels-aside` attribute. See <<{articles}/components/form-layout#label-position, Label Position>>.
+
+Form Layout: label width in Lumo::
+In auto-responsive mode with labels aside, the default label width of a Form Item, `8em`, is relative to the font size of the layout instead of the label. In Lumo, with the default font sizes, this makes the label column 128 pixels wide instead of 112 pixels.
+
+Custom Field and Date Time Picker in Lumo::
+The helper text and error message are spaced like those of a Text Field. The `whitespace` theme variant of Custom Field has no effect, and the fields inside a Custom Field have no outer padding of their own. Remove CSS that compensates for the old spacing.
+
+Card title::
+In the web component and the React component, a title element in the `title` slot takes precedence over the `cardTitle` property. Setting `cardTitle` no longer removes the slotted title, so remove the element to replace it.
+
+Date Picker calendar::
+The focus, `tabindex`, `aria-label`, and `aria-disabled` of a date are on an element with the `date-button` class and `role="button"` inside the date cell, and the month calendar has `role="application"`. CSS that styles the focused date with `[part~='date']:focus` has to use the `focused` part instead. Update end-to-end tests that read these attributes from the cell. This also concerns Date Time Picker.
+
+Client-side `i18n` property::
+The `i18n` property of web components, such as Date Picker and Upload, is `undefined` until the application sets it, instead of returning the default texts. Client-side code that reads texts from it, such as `el.i18n.cancel`, has to handle `undefined`. Setting a partial object still merges it with the defaults.
+
+Grid cells::
+Grid renders its body cells with Lit. Body cells no longer have generated `id` attributes. With lazy column rendering, the content of columns scrolled out of view is removed from the DOM, and overlays opened from it close and reopen. Subclasses of the `vaadin-grid` web component can't use the removed protected members `_detailsCells`, `_configureDetailsCell()`, `_updateFirstAndLastColumnForRow()`, and `_generateCellPartNames()`.
+
+Message List typing indicator::
+The <<{articles}/components/message-list#typing-indicator,typing indicator>> of Message List is no longer a preview feature, and its `com.vaadin.experimental.messageListTypingIndicator` feature flag is removed. Remove the flag from the [filename]`vaadin-featureflags.properties` file.
+
+
+== AI Integration
+
+The AI integration is no longer a preview feature, and its `com.vaadin.experimental.aiComponents` feature flag is removed. Remove the flag from the [filename]`vaadin-featureflags.properties` file, where it now only causes a warning in the log. Remove it from the configuration of browserless tests as well. A test that enables a flag that doesn't exist fails with a [classname]`BrowserlessTestSetupException`.
+
+Vaadin 25.4 also renames the classes and interfaces of the AI integration. `AI` and `LLM` in a type name are now written as `Ai` and `Llm`, also in nested types. For example, [classname]`AIOrchestrator` is now [classname]`AiOrchestrator`, [interfacename]`LLMProvider.LLMRequest` is [interfacename]`LlmProvider.LlmRequest`, and [classname]`SpringAILLMProvider` is [classname]`SpringAiLlmProvider`. [classname]`LangChain4JLLMProvider` is now [classname]`LangChain4jLlmProvider`, with a lowercase `j`.
+
+In addition, [interfacename]`DatabaseProvider` is now [interfacename]`QueryExecutor`, and [classname]`DatabaseProviderAITools` is [classname]`QueryExecutorAiTools`.
+
+Update the imports and the type references in your code. The packages and the method names are unchanged. See <<{articles}/flow/ai-support#, AI Support>> for details.
+
+[methodname]`withTools()` is deprecated, both on the orchestrator builder and after [methodname]`reconnect()`. [methodname]`LlmProvider.LlmRequest.tools()`, which passes the tool objects to the provider, is deprecated as well. They still work. Register the tool objects with the AI framework instead. For Spring AI, call [methodname]`defaultTools()` on the builder of the [classname]`ChatClient` that you pass to [classname]`SpringAiLlmProvider`. For LangChain4j, call [methodname]`tools()` in the customizer of [classname]`LangChain4jLlmProvider`. See <<{articles}/flow/ai-support/tool-calling#tool-calling, Tool Calling>>.
+
+The providers no longer limit tool calls themselves. Each AI framework applies its own limit. [methodname]`setMaxCallsPerTool()`, [methodname]`setMaxTotalToolCalls()`, and their getters are removed from [classname]`LangChain4jLlmProvider`, and the [classname]`ToolCallLimitExceededException` class is removed. With LangChain4j, the limit counts tool-calling round trips, and you can change it in the <<{articles}/flow/ai-support/llm-providers#langchain4j-customizer, AI service customizer>>. A turn that reaches it fails with an exception from LangChain4j. With Spring AI, a turn that reaches the limit no longer fails. It completes with Spring AI's message about the limit as the response. See <<{articles}/flow/ai-support/listeners#, Request & Response Listeners>> for how to detect it.
+
+
+== Observability Kit
+
+[classname]`ComponentResolver` removed::
+The [classname]`com.vaadin.observability.micrometer.ComponentResolver` class is removed. Call [methodname]`getComponent()` on the RPC invocation event of Flow instead. For a field wrapped in a [classname]`Composite`, it returns the composite, so use [methodname]`ComponentUtil.getInnermostComponent()` to get the field that the resolver returned.
+
+Spring dependencies::
+Applications that use the Observability Kit Spring Boot starter need no changes. Only an application that uses the `observability-kit-spring` artifact without the starter is affected, because the artifact no longer brings in Spring Framework. Such an application has to declare `spring-context`, and `spring-web` for observing HTTP requests, for example with the versions from the `spring-framework-bom`.
+
+Browser interaction timing::
+The `vaadin.client.request.duration` and `vaadin.client.render.duration` meters are now timed from the request and message events of Flow's client. Both are recorded in production mode without Flow's `requestTiming` setting, so setting `vaadin.requestTiming=true` in production for them is no longer needed. Both are also recorded with [annotationname]`@Push(transport = WEBSOCKET)`, which recorded no request samples before. The request meter now runs from sending the request until its response has been parsed. The render meter now includes loading the eager resources that a message brings, and also times messages that the server pushes on its own. Dashboards built on these meters can shift, more so in an application that uses push. See <<{articles}/tools/observability/reference#client-interaction-timing,Interaction Timing From the Browser>>.
+
+
+== Browserless Testing and TestBench
+
+* The Kotlin extension functions and properties that browserless testing declared on Flow and component types are removed. Kotlin tests call the remaining helpers as plain functions, such as `_get(button, TextField::class.java)` instead of `button._get(TextField::class.java)`. Use Flow API, such as [methodname]`Component.findAncestor()` and [methodname]`ComponentUtil.fireEvent()`, instead of the removed helpers, and [classname]`GridTester` or [classname]`TreeGridTester` instead of the removed Grid helpers. See <<index#browserless-testing-kotlin-extensions-removed, Kotlin Extensions Removed>>.
+* Browserless tests send the pending JavaScript of a UI to a simulated client at every navigation, reload, component query, [methodname]`roundTrip()` call, and tester action, the way a server response sends it. Tests that check the queue with [methodname]`UIInternals.containsPendingJavascript()` or [methodname]`dumpPendingJavaScriptInvocations()` find it empty. A test that checks JavaScript this way has to use an [classname]`ExecutedJavaScript` capture instead, and must not call [methodname]`dumpPendingJavaScriptInvocations()` anymore. Any call takes the queue, which hides the JavaScript from the test environment and makes the next component query, round trip, or tester action fail with an [classname]`IllegalStateException`. Add a [methodname]`then()` handler to a result before the JavaScript is sent, since adding it afterwards throws. See <<{articles}/flow/testing/browserless/javascript#the-pending-javascript-queue,The Pending JavaScript Queue>>.
+* With auto upload turned off, [methodname]`UploadTester.upload()` and [methodname]`uploadAll()` leave the files pending until [methodname]`startUpload()` is called.
+* [methodname]`UploadTester.removeFile(String)` removes the last added file with the name. Use [methodname]`removeFile(int)` to remove a specific entry.
+* Every round trip in a browserless test, such as a component query or [methodname]`roundTrip()`, runs the queued signal effects, and an effect that throws fails it. A test that asserted the state from before the effects ran, or that expected [methodname]`runPendingSignalsTasks()` to return `true` after a query had already run them, must assert the updated state instead. [methodname]`runPendingSignalsTasks()` is still needed to wait for background work that hasn't queued its tasks yet. See <<{articles}/flow/testing/browserless/testing-signals#background-threads,Updates from Background Threads>>.
+* In a browserless test with several users, the test thread holds only the session lock of the active window's user. A test that changes another user's component directly must activate one of that user's windows first, for example with [methodname]`activate()`. Application code that changes another user's UI without [methodname]`UI.access()` fails the test, and a [methodname]`UI.access()` task for another user's UI runs at once instead of staying queued. The deprecated [methodname]`withSessionLockIsolation(false)` builder method restores the old locking temporarily. See <<{articles}/flow/testing/browserless/multi-user#session-locks,Session Locks>>.
+* [methodname]`test(uploadButton)` returns an [classname]`UploadButtonTester`, which extends [classname]`ButtonTester`. Code that assigns the result to a [classname]`ButtonTester<Button>` variable needs the new type, or `var`.
+* Tester methods that read a component, such as [methodname]`getText()`, and the testers of Popover and Notification fail with an [classname]`IllegalStateException` for a component inside a parent that isn't visible. Make the parent visible first, or don't read the component. See <<{articles}/flow/testing/browserless/component-testers#usability-checks,Usability Checks>>.
+* A [classname]`Text` component counts as visible when its parents are, also when it's blank. Component queries, such as `find(Text.class)`, return blank [classname]`Text` components. A [classname]`Text` inside a disabled container isn't usable, but [methodname]`getText()` still reads it.
+* A focused component that becomes disabled, hidden, or detached loses focus without a blur event, as in a browser. A server-side [methodname]`focus()` or [methodname]`blur()` call also takes effect on the next component query, not only on the next round trip. Tests that assert on [methodname]`isFocused()` or on focus and blur listeners can see a different result. See <<{articles}/flow/testing/browserless/component-testers#focus,Focus and Blur>>.
+* In TestBench, [methodname]`SelectElement.getItems()`, [methodname]`getItemsStream()`, and [methodname]`getSelectedOptionItem()` no longer open the popup. Call [methodname]`openPopup()` before clicking a returned item.
+* Accessing a session or UI without holding its lock fails with an [classname]`IllegalStateException` in every browserless test, also when assertions are disabled.
+
+See <<index#browserless-testing-upload-testers, Upload Testers>> for examples and details.
+
+
+== Deprecations to Address Before Vaadin 26
+
+Deprecated APIs still work in Vaadin 25.4, but most of them are removed in Vaadin 26. Replacing them now makes the next upgrade easier.
+
+[cols="1,1",options=header]
+|===
+| Deprecated | Replacement
+
+| [annotationname]`@JsModule` with a runtime URL
+| [annotationname]`@JavaScript` with `type = JavaScript.Type.MODULE`. See <<{articles}/flow/advanced/loading-resources#using-annotations, Using Annotations>>.
+
+| [methodname]`Page.addJsModule()`
+| [methodname]`Page.addJavaScript(url, LoadMode, JavaScript.Type.MODULE)`
+
+| The [classname]`NavigationContext` constructor that takes a `navigating` flag
+| The constructor that takes a [classname]`NavigationContext.Phase`.
+
+| [methodname]`AbstractDownloadHandler.inline()` and [methodname]`isInline()`
+| Let the place where the handler is used decide. For an [classname]`Anchor`, use `setDownload(false)` or `AttachmentType.INLINE`. Components that show content, such as [classname]`Image` and [classname]`IFrame`, already serve it inline.
+
+| [methodname]`DownloadEvent.setFileName()`
+| [methodname]`DownloadEvent.attachment()`, or [methodname]`fileName()` to let the place where the handler is used decide whether the content is saved or shown.
+
+| [methodname]`VaadinService.reinitializeSession()`
+| [methodname]`HttpServletRequest.changeSessionId()`
+
+| [methodname]`getRerouteTarget()` and [methodname]`rerouteTo()` of [classname]`LocationChangeEvent`
+| [methodname]`BeforeEvent.rerouteTo()` in a [interfacename]`BeforeEnterObserver` or [interfacename]`BeforeLeaveObserver`.
+
+| [methodname]`registerComponentClass()`, [methodname]`unregisterAllComponentClasses()`, [methodname]`getComponentsByTag()`, and [methodname]`getAllTagMappings()` of [classname]`ComponentUtil`
+| None.
+
+| [methodname]`GridContextMenu.setDynamicContentHandler()`
+| [methodname]`GridContextMenu.setDynamicContentProvider()`, which also gets the clicked column.
+
+| [methodname]`Card.setTitleHeadingLevel()`, and the `titleHeadingLevel` property of the web component and the React component
+| [methodname]`Card.setHeadingLevel()` and the `headingLevel` property.
+
+| `CustomFieldVariant.LUMO_WHITESPACE`
+| None. The variant has no effect, so remove it.
+
+| [methodname]`Icon.Options.setImgSize()` and [classname]`Icon.ImageSize` of Map
+| None. The option has no effect, so remove it. Use [methodname]`Icon.Options.setWidth()` and [methodname]`setHeight()` to set the size of an icon.
+
+| The `renderer`, `headerRenderer`, and `footerRenderer` properties of the React Dialog, and the [classname]`DialogReactRendererProps` type
+| The `children`, `header`, and `footer` properties.
+
+| The `renderer` property of the React Select, and the [classname]`SelectReactRendererProps` type
+| The `items` property, or a [classname]`SelectListBox` child.
+
+| [methodname]`MultiSelectComboBoxTester.selectItem(String...)`
+| [methodname]`deselectAll()` followed by [methodname]`selectItems()`, which throws when any label matches no item. To empty the selection, call [methodname]`deselectAll()` instead of passing `null`. See <<{articles}/flow/testing/browserless/component-testers#selecting-items-in-a-multi-select-combo-box,Selecting Items in a Multi-Select Combo Box>>.
+
+| [methodname]`createEmptyValue()` of form models
+| The `$defaultValue` property.
+
+| The `vaadin-jandex` and `vaadin-core-jandex` artifacts
+| None. Remove the dependency.
+|===

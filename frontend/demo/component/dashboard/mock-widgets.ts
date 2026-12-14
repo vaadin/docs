@@ -100,7 +100,7 @@ export function renderVisitorsPerMonthWidget() {
       no-legend
       .categories="${'Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec,Jan,Feb'.split(',')}"
       .additionalOptions="${{
-        yAxis: { title: { text: null } },
+        yAxis: { title: { text: undefined } },
         tooltip: { valueSuffix: ' visitors' },
       }}"
     >
