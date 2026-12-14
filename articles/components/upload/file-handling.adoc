@@ -130,32 +130,6 @@ You can also reject without a message by calling [methodname]`event.reject()` wi
 
 To reject uploads from the built-in handlers, without writing a custom [classname]`UploadHandler`, use a <<#validating-uploads, validator>> instead.
 
-=== Uploading While a Modal Component Is Open
-
-A component with <<{articles}/flow/advanced/server-side-modality#,server-side modality>>, such as a Dialog with [enumname]`ModalityMode.STRICT` or a Confirm Dialog, makes the rest of the UI inert. While the Upload is inert, the server rejects its upload requests. This includes files that the user selected before the modal component opened, but that the browser hadn't sent yet. An upload request that the server had already accepted is received to the end.
-
-A Dialog with the default [enumname]`ModalityMode.VISUAL` doesn't make the Upload inert, so it doesn't affect uploads.
-
-To accept uploads while the Upload is inert, override [methodname]`isAllowInert()` in the handler:
-
-[source,java]
-----
-public class BackgroundUploadHandler implements UploadHandler {
-    @Override
-    public void handleUploadRequest(UploadEvent event) {
-        // Process the uploaded file
-    }
-
-    @Override
-    public boolean isAllowInert() {
-        return true; // default is false
-    }
-}
-----
-
-The server checks [methodname]`isAllowInert()` for each upload request when it receives it. With an [classname]`UploadManager`, the inert state of the owner component counts, not that of the upload UI components. If the upload UI is inside a modal component, use a component inside it as the owner.
-
-
 === InMemoryUploadHandler
 
 The [classname]`InMemoryUploadHandler` stores uploaded files in memory as byte arrays.
@@ -311,6 +285,32 @@ FileUploadHandler handler = UploadHandler
 Prefer [methodname]`reject()` over throwing an exception. In a multipart upload with several files, a rejection lets the remaining files still be processed (the response is HTTP 207), whereas a thrown exception stops the whole request.
 
 When a validator rejects an upload, progress listeners are notified through [methodname]`onError()` with an [classname]`UploadRejectedException` whose message is the rejection reason, so a deliberate rejection can be told apart from a genuine I/O failure.
+
+=== Uploading While a Modal Component Is Open
+
+A component with <<{articles}/flow/advanced/server-side-modality#,server-side modality>>, such as a Dialog with [enumname]`ModalityMode.STRICT` or a Confirm Dialog, makes the rest of the UI inert. While the Upload is inert, the server rejects its upload requests. This includes files that the user selected before the modal component opened, but that the browser hadn't sent yet. An upload that was already in progress when the modal component opened continues until it completes.
+
+A Dialog with the default [enumname]`ModalityMode.VISUAL` doesn't make the Upload inert, so it doesn't affect uploads.
+
+To accept uploads while the Upload is inert, override [methodname]`isAllowInert()` in the handler:
+
+[source,java]
+----
+public class BackgroundUploadHandler implements UploadHandler {
+    @Override
+    public void handleUploadRequest(UploadEvent event) {
+        // Process the uploaded file
+    }
+
+    @Override
+    public boolean isAllowInert() {
+        return true; // default is false
+    }
+}
+----
+
+The server checks [methodname]`isAllowInert()` for each upload request when it receives it. With modular upload components, the inert state of the <<modular-upload#owner-component-lifecycle,owner component>> counts.
+
 
 == Upload Progress Tracking
 
