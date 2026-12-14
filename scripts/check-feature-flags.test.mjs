@@ -7,18 +7,30 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { compareFlags, gitRefsFor, parseArticleFlags } from './check-feature-flags.js';
+import { compareFlags, gitRefFor, parseArticleFlags } from './check-feature-flags.js';
 
 const excluded = new Set(['copilotFlag']);
 
-test('gitRefsFor uses the tag of a release', () => {
-  assert.deepEqual(gitRefsFor('25.4.0'), ['25.4.0']);
-  assert.deepEqual(gitRefsFor('25.5.0-alpha3'), ['25.5.0-alpha3']);
+test('gitRefFor uses the tag of a release', () => {
+  assert.equal(
+    gitRefFor('25.5.0-alpha3', () => true),
+    '25.5.0-alpha3'
+  );
 });
 
-test('gitRefsFor uses the minor branch, then main, for a snapshot', () => {
-  assert.deepEqual(gitRefsFor('25.5-SNAPSHOT'), ['25.5', 'main']);
-  assert.deepEqual(gitRefsFor('25.5.1-SNAPSHOT'), ['25.5', 'main']);
+test('gitRefFor uses the branch of the minor for a snapshot', () => {
+  const branches = new Set(['25.5']);
+  assert.equal(
+    gitRefFor('25.5-SNAPSHOT', (branch) => branches.has(branch)),
+    '25.5'
+  );
+});
+
+test('gitRefFor uses main for a snapshot whose minor has no branch yet', () => {
+  assert.equal(
+    gitRefFor('25.5-SNAPSHOT', () => false),
+    'main'
+  );
 });
 
 test('parseArticleFlags reads the flag of every definition list entry', () => {

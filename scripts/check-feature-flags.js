@@ -54,25 +54,38 @@ function resolveVersions() {
 
 // A release is checked against its tag. A snapshot such as 25.5-SNAPSHOT has no
 // tag, so it is checked against the branch of its minor, or against main while
-// that minor is still developed there.
-export function gitRefsFor(version) {
+// that minor is still developed there and has no branch yet.
+export function gitRefFor(version, branchExists) {
   const snapshot = /^(\d+\.\d+)(?:\.\d+)?-SNAPSHOT$/.exec(version);
-  return snapshot ? [snapshot[1], 'main'] : [version];
+  if (!snapshot) {
+    return version;
+  }
+  return branchExists(snapshot[1]) ? snapshot[1] : 'main';
+}
+
+function remoteBranchExists(url, branch) {
+  try {
+    return (
+      execSync(`git ls-remote --heads ${url} refs/heads/${branch}`, {
+        encoding: 'utf-8',
+        stdio: ['pipe', 'pipe', 'pipe'],
+      }).trim() !== ''
+    );
+  } catch (e) {
+    throw new Error(`Failed to list the branches of ${url}: ${e.stderr?.toString().trim()}`);
+  }
 }
 
 function cloneRepo(url, version, dest) {
-  const errors = [];
-  for (const ref of gitRefsFor(version)) {
-    try {
-      execSync(`git clone --bare --single-branch --branch ${ref} --depth 1 ${url} ${dest}`, {
-        stdio: 'pipe',
-      });
-      return ref;
-    } catch (e) {
-      errors.push(`${ref}: ${e.stderr?.toString().trim()}`);
-    }
+  const ref = gitRefFor(version, (branch) => remoteBranchExists(url, branch));
+  try {
+    execSync(`git clone --bare --single-branch --branch ${ref} --depth 1 ${url} ${dest}`, {
+      stdio: 'pipe',
+    });
+  } catch (e) {
+    throw new Error(`Failed to clone ${url} (ref: ${ref}): ${e.stderr?.toString().trim()}`);
   }
-  throw new Error(`Failed to clone ${url} for ${version}:\n${errors.join('\n')}`);
+  return ref;
 }
 
 function gitShow(repoPath, path) {
@@ -244,7 +257,7 @@ function main() {
     const version = versions[repo.name];
     const dest = join(tmpDir, `${repo.name}.git`);
     const ref = cloneRepo(repo.url, version, dest);
-    console.log(`  ${repo.name} (${ref}):`);
+    console.log(`  ${repo.name} (${ref === version ? ref : `${version} -> ${ref}`}):`);
     const flags = extractRepoFeatureFlags(dest, repo.name);
     console.log(`  ${repo.name}: found ${flags.length} feature flag(s)`);
     allRepoFlags.push(...flags);
