@@ -49,7 +49,7 @@ You can do the `warn` run in development mode or with a production build. Develo
 
 Some APIs, such as [methodname]`LitRenderer.of(String)` and chart options set with a string, send their JavaScript only when the response is written, so the stack trace doesn't reach your code. The message then quotes the JavaScript, such as the template or the function of the option, and says what to replace it with. Search your code for the quoted JavaScript.
 
-Some string-based APIs, such as [methodname]`addEventData(String)` and [methodname]`setShortcutListenOnElement(String, Component)`, are deprecated, so the deprecation warnings of the compiler are a second list of calls to change. Not every such call is logged. For example, [methodname]`addEventData(String)` with a plain property path, such as `event.target.value`, works under the policy and isn't logged, but you should still replace it.
+Not every call of a string-based API is logged. A property path, such as `event.target.value`, passed to [methodname]`setFilter()`, [methodname]`addEventData()`, or [methodname]`addEventDataElement()`, works under the policy, because the browser reads it without compiling it. To make the property path explicit, use [methodname]`setFilterByProperty()`, [methodname]`addEventDataPath()`, or [methodname]`addEventDataElementPath()` instead. These throw an exception if the string isn't a property path.
 
 For [methodname]`executeJs()`, [methodname]`JsFunction.of()`, and the string overloads of listener filters and event data, the message also contains a declaration that replaces the string, and how to use it. Paste it, then edit it: the method is named after the code that made the call, so give it a name that says what it does. For [methodname]`executeJs()` and [methodname]`JsFunction.of()`, the parameters are `Object arg0`, `Object arg1`, and so on, so give them their real types. For [methodname]`executeJs()`, the method returns [classname]`PendingJavaScriptResult`: declare `void` if you don't need the result. The other messages declare the type that the API takes, such as [classname]`JsFunction`, [classname]`DomEventFilter`, or [classname]`DomEventData`, so keep that return type. Give [classname]`DomEventData` the real type of the value, such as `DomEventData<String>`.
 
@@ -88,11 +88,11 @@ Replace each logged call in your own code with the API that runs JavaScript from
 | [methodname]`Page.addDynamicImport(String)`
 | [methodname]`addDynamicImport(JsFunction)` with a declared snippet. See <<{articles}/flow/advanced/loading-resources#dynamic-imports,Dynamic Imports>>. The build now resolves the import, so a URL that the server serves, such as `/js/extras.js`, fails the build. Move the file to the [filename]`frontend` folder, and import it with a path starting with `./`.
 
-| [methodname]`DomListenerRegistration.setFilter(String)`
-| [methodname]`setFilterByProperty()` with a property path, such as `event.key?.length`, which the browser reads without compiling it, or [methodname]`setFilterExpression()` with a declared [classname]`DomEventFilter`. See <<{articles}/flow/component-internals/element-api/event-listener#declaring-a-filter,Declaring a Filter>>.
+| [methodname]`DomListenerRegistration.setFilter(String)` with an expression that isn't a property path, such as `event.button === 0`
+| [methodname]`setFilterExpression()` with a declared [classname]`DomEventFilter`, or [methodname]`setFilterByProperty()` when the filter can be written as a property path, such as `event.key?.length`. See <<{articles}/flow/component-internals/element-api/event-listener#declaring-a-filter,Declaring a Filter>>.
 
-| [methodname]`DomListenerRegistration.addEventData(String)` and [methodname]`addEventDataElement(String)`, also with a plain property path
-| [methodname]`addEventDataPath()` and [methodname]`addEventDataElementPath()` for property paths, or [methodname]`addEventData()` with a declared [classname]`DomEventData`. See <<{articles}/flow/component-internals/element-api/event-listener#declaring-event-data,Declaring Event Data>>.
+| [methodname]`DomListenerRegistration.addEventData(String)` and [methodname]`addEventDataElement(String)` with an expression that isn't a property path, such as `event.button === 0`
+| [methodname]`addEventData()` with a declared [classname]`DomEventData`. See <<{articles}/flow/component-internals/element-api/event-listener#declaring-event-data,Declaring Event Data>>.
 
 | [methodname]`LitRenderer.of(String)`
 | [methodname]`LitRenderer.of()` with a declared [classname]`CompiledLitTemplate`. See <<#declare-lit-renderer-templates,Declare Lit Renderer Templates>>.
@@ -405,7 +405,7 @@ window.eval = function (script) {
 };
 ----
 
-Load it with `@JsModule("./csp-overrides.js")` on the main layout of the application, so that the build imports it before the modules of the components in the layout and in the views. The script then gets the nonce like the rest of the bundle. With the script in place, the browser console shows a warning with the exact string for each one that has no entry yet. Add an entry for each of them. A string that the add-on builds from changing values can't have an entry, and inline event handlers aren't covered.
+Load it with `@JsModule("./csp-overrides.js")` on the main layout of the application. The script then gets the nonce like the rest of the bundle. With the script in place, the browser console shows a warning with the exact string for each one that has no entry yet. Add an entry for each of them. A string that the add-on builds from changing values can't have an entry, and inline event handlers aren't covered.
 
 A string that the add-on sends through a Vaadin API throws on the server in the `strict` mode, before it reaches the browser, so the script doesn't help with it. Until the add-on is fixed, the application can't use the `strict` mode in that case.
 
@@ -470,7 +470,7 @@ If you sent a policy that you wrote yourself with [methodname]`HttpSecurity.head
 
 In this mode, every call to a string-based API throws a [classname]`ContentSecurityPolicyViolationException`, in both development and production mode. A call that you missed fails visibly instead of being logged.
 
-Vaadin enforces the policy only in production mode, so that a source that the policy doesn't allow yet never breaks development. In development mode, it sends the policy as report-only, as in the `warn` mode. The same holds for a policy configured with [methodname]`VaadinSecurityConfigurer.contentSecurityPolicy()`, except in a <<{articles}/flow/security/protections/content-security-policy#spring-security-war,WAR deployment>>. A policy that you write yourself with [methodname]`HttpSecurity.headers()` is enforced in development mode too, once you remove [methodname]`reportOnly()`. Create a <<{articles}/building-apps/production/build#,production build>> and run it. Then use every view and feature of the application with the developer tools of the browser open. The browser logs every script, style, or resource that the policy blocks as an error in the console. Fix each of them by adding a source, or by changing the code that needs it.
+Vaadin enforces the policy only in production mode, so that a source that the policy doesn't allow yet never breaks development. In development mode, it sends the policy as report-only, as in the `warn` mode. The same holds for a policy configured with [methodname]`VaadinSecurityConfigurer.contentSecurityPolicy()`. In a <<{articles}/flow/security/protections/content-security-policy#spring-security-war,WAR deployment>>, its `strict` policy can be enforced in development mode too. A policy that you write yourself with [methodname]`HttpSecurity.headers()` is enforced in development mode too, once you remove [methodname]`reportOnly()`. Create a <<{articles}/building-apps/production/build#,production build>> and run it. Then use every view and feature of the application with the developer tools of the browser open. The browser logs every script, style, or resource that the policy blocks as an error in the console. Fix each of them by adding a source, or by changing the code that needs it.
 
 The browser logs a block in a web worker in the console of the worker, such as a worker that loads from another origin and needs a `worker-src` source. The developer tools show it, but a test that collects the console messages of the page only sees that the worker failed to load.
 
