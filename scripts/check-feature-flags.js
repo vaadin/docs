@@ -18,6 +18,11 @@ const REPOS = [
 // Feature flags to exclude from both undocumented and stale checks
 const EXCLUDED_FLAGS = new Set(['copilotExperimentalFeatures']);
 
+// Flags documented ahead of the Vaadin release that adds them. They are not
+// reported as stale; the check fails once the version the docs build against
+// has them, so that they get removed from this list.
+const UPCOMING_FLAGS = new Set(['viewTransitions']);
+
 const SPI_SERVICE = 'META-INF/services/com.vaadin.experimental.FeatureFlagProvider';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -241,7 +246,8 @@ function main() {
   // Compare
   const repoFlagSet = new Set(allRepoFlags);
   const undocumented = allRepoFlags.filter((id) => !articleFlags.has(id));
-  const stale = [...articleFlags].filter((id) => !repoFlagSet.has(id));
+  const stale = [...articleFlags].filter((id) => !repoFlagSet.has(id) && !UPCOMING_FLAGS.has(id));
+  const released = [...UPCOMING_FLAGS].filter((id) => repoFlagSet.has(id));
   let failed = false;
 
   if (undocumented.length > 0) {
@@ -255,6 +261,16 @@ function main() {
   if (stale.length > 0) {
     console.error(`\nStale feature flags in article (${stale.length}):`);
     for (const id of stale) {
+      console.error(`  - ${id}`);
+    }
+    failed = true;
+  }
+
+  if (released.length > 0) {
+    console.error(
+      `\nUpcoming feature flags that are now released, remove them from UPCOMING_FLAGS (${released.length}):`
+    );
+    for (const id of released) {
       console.error(`  - ${id}`);
     }
     failed = true;
