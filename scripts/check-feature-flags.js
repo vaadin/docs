@@ -3,7 +3,7 @@
 import { execSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const REPOS = [
@@ -17,6 +17,11 @@ const REPOS = [
 
 // Feature flags to exclude from both undocumented and stale checks
 const EXCLUDED_FLAGS = new Set(['copilotExperimentalFeatures']);
+
+// Flags documented ahead of the Vaadin release that adds them. They are not
+// reported as stale; the check fails once the version the docs build against
+// has them, so that they get removed from this list.
+const UPCOMING_FLAGS = new Set(['viewTransitions']);
 
 const SPI_SERVICE = 'META-INF/services/com.vaadin.experimental.FeatureFlagProvider';
 
@@ -52,14 +57,40 @@ function resolveVersions() {
   return versions;
 }
 
-function cloneRepo(url, tag, dest) {
+// A release is checked against its tag. A snapshot such as 25.5-SNAPSHOT has no
+// tag, so it is checked against the branch of its minor, or against main while
+// that minor is still developed there and has no branch yet.
+export function gitRefFor(version, branchExists) {
+  const snapshot = /^(\d+\.\d+)(?:\.\d+)?-SNAPSHOT$/.exec(version);
+  if (!snapshot) {
+    return version;
+  }
+  return branchExists(snapshot[1]) ? snapshot[1] : 'main';
+}
+
+function remoteBranchExists(url, branch) {
   try {
-    execSync(`git clone --bare --single-branch --branch ${tag} --depth 1 ${url} ${dest}`, {
+    return (
+      execSync(`git ls-remote --heads ${url} refs/heads/${branch}`, {
+        encoding: 'utf-8',
+        stdio: ['pipe', 'pipe', 'pipe'],
+      }).trim() !== ''
+    );
+  } catch (e) {
+    throw new Error(`Failed to list the branches of ${url}: ${e.stderr?.toString().trim()}`);
+  }
+}
+
+function cloneRepo(url, version, dest) {
+  const ref = gitRefFor(version, (branch) => remoteBranchExists(url, branch));
+  try {
+    execSync(`git clone --bare --single-branch --branch ${ref} --depth 1 ${url} ${dest}`, {
       stdio: 'pipe',
     });
   } catch (e) {
-    throw new Error(`Failed to clone ${url} (tag: ${tag}): ${e.stderr?.toString().trim()}`);
+    throw new Error(`Failed to clone ${url} (ref: ${ref}): ${e.stderr?.toString().trim()}`);
   }
+  return ref;
 }
 
 function gitShow(repoPath, path) {
@@ -182,7 +213,7 @@ function extractRepoFeatureFlags(repoPath, repoName) {
   return allIds;
 }
 
-function parseArticleFlags(adoc) {
+export function parseArticleFlags(adoc) {
   const ids = new Set();
   const regex = /^`([^`]+)`::$/gm;
   let match;
@@ -190,6 +221,24 @@ function parseArticleFlags(adoc) {
     ids.add(match[1]);
   }
   return ids;
+}
+
+// Compares the flags declared in the framework with the ones listed in the
+// article. Returns the flags missing from the article (undocumented), the
+// listed flags that the framework doesn't declare (stale), and the upcoming
+// flags that the framework now declares (released).
+export function compareFlags(
+  repoFlags,
+  articleFlags,
+  { excluded = EXCLUDED_FLAGS, upcoming = UPCOMING_FLAGS } = {}
+) {
+  const documented = new Set([...articleFlags].filter((id) => !excluded.has(id)));
+  const repoFlagSet = new Set(repoFlags);
+  return {
+    undocumented: repoFlags.filter((id) => !documented.has(id) && !excluded.has(id)),
+    stale: [...documented].filter((id) => !repoFlagSet.has(id) && !upcoming.has(id)),
+    released: [...upcoming].filter((id) => repoFlagSet.has(id)),
+  };
 }
 
 function readArticle() {
@@ -216,10 +265,10 @@ function main() {
   console.log('Cloning repos...');
   const allRepoFlags = [];
   for (const repo of REPOS) {
-    const tag = versions[repo.name];
+    const version = versions[repo.name];
     const dest = join(tmpDir, `${repo.name}.git`);
-    cloneRepo(repo.url, tag, dest);
-    console.log(`  ${repo.name} (${tag}):`);
+    const ref = cloneRepo(repo.url, version, dest);
+    console.log(`  ${repo.name} (${ref === version ? ref : `${version} -> ${ref}`}):`);
     const flags = extractRepoFeatureFlags(dest, repo.name);
     console.log(`  ${repo.name}: found ${flags.length} feature flag(s)`);
     allRepoFlags.push(...flags);
@@ -233,15 +282,9 @@ function main() {
   console.log(`Reading article from ${ARTICLE_PATH}...`);
   const adoc = readArticle();
   const articleFlags = parseArticleFlags(adoc);
-  for (const id of EXCLUDED_FLAGS) {
-    articleFlags.delete(id);
-  }
   console.log(`  article: found ${articleFlags.size} feature flag(s)`);
 
-  // Compare
-  const repoFlagSet = new Set(allRepoFlags);
-  const undocumented = allRepoFlags.filter((id) => !articleFlags.has(id));
-  const stale = [...articleFlags].filter((id) => !repoFlagSet.has(id));
+  const { undocumented, stale, released } = compareFlags(allRepoFlags, articleFlags);
   let failed = false;
 
   if (undocumented.length > 0) {
@@ -257,6 +300,19 @@ function main() {
     for (const id of stale) {
       console.error(`  - ${id}`);
     }
+    console.error(
+      'If a flag is documented ahead of the Vaadin release that adds it, add it to UPCOMING_FLAGS in scripts/check-feature-flags.js.'
+    );
+    failed = true;
+  }
+
+  if (released.length > 0) {
+    console.error(
+      `\nUpcoming feature flags that the Vaadin version now declares; remove them from UPCOMING_FLAGS (${released.length}):`
+    );
+    for (const id of released) {
+      console.error(`  - ${id}`);
+    }
     failed = true;
   }
 
@@ -267,4 +323,7 @@ function main() {
   console.log('\nAll feature flags are in sync.');
 }
 
-main();
+// Only run when invoked as a script, so that the tests can import the comparison.
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main();
+}
