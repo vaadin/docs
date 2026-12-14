@@ -3,7 +3,7 @@
 import { execSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const REPOS = [
@@ -187,7 +187,7 @@ function extractRepoFeatureFlags(repoPath, repoName) {
   return allIds;
 }
 
-function parseArticleFlags(adoc) {
+export function parseArticleFlags(adoc) {
   const ids = new Set();
   const regex = /^`([^`]+)`::$/gm;
   let match;
@@ -195,6 +195,24 @@ function parseArticleFlags(adoc) {
     ids.add(match[1]);
   }
   return ids;
+}
+
+// Compares the flags declared in the framework with the ones listed in the
+// article. Returns the flags missing from the article (undocumented), the
+// listed flags that the framework doesn't declare (stale), and the upcoming
+// flags that the framework now declares (released).
+export function compareFlags(
+  repoFlags,
+  articleFlags,
+  { excluded = EXCLUDED_FLAGS, upcoming = UPCOMING_FLAGS } = {}
+) {
+  const documented = new Set([...articleFlags].filter((id) => !excluded.has(id)));
+  const repoFlagSet = new Set(repoFlags);
+  return {
+    undocumented: repoFlags.filter((id) => !documented.has(id) && !excluded.has(id)),
+    stale: [...documented].filter((id) => !repoFlagSet.has(id) && !upcoming.has(id)),
+    released: [...upcoming].filter((id) => repoFlagSet.has(id)),
+  };
 }
 
 function readArticle() {
@@ -238,16 +256,9 @@ function main() {
   console.log(`Reading article from ${ARTICLE_PATH}...`);
   const adoc = readArticle();
   const articleFlags = parseArticleFlags(adoc);
-  for (const id of EXCLUDED_FLAGS) {
-    articleFlags.delete(id);
-  }
   console.log(`  article: found ${articleFlags.size} feature flag(s)`);
 
-  // Compare
-  const repoFlagSet = new Set(allRepoFlags);
-  const undocumented = allRepoFlags.filter((id) => !articleFlags.has(id));
-  const stale = [...articleFlags].filter((id) => !repoFlagSet.has(id) && !UPCOMING_FLAGS.has(id));
-  const released = [...UPCOMING_FLAGS].filter((id) => repoFlagSet.has(id));
+  const { undocumented, stale, released } = compareFlags(allRepoFlags, articleFlags);
   let failed = false;
 
   if (undocumented.length > 0) {
@@ -263,6 +274,9 @@ function main() {
     for (const id of stale) {
       console.error(`  - ${id}`);
     }
+    console.error(
+      'If a flag is documented ahead of the Vaadin release that adds it, add it to UPCOMING_FLAGS in scripts/check-feature-flags.js.'
+    );
     failed = true;
   }
 
@@ -283,4 +297,7 @@ function main() {
   console.log('\nAll feature flags are in sync.');
 }
 
-main();
+// Only run when invoked as a script, so that the tests can import the comparison.
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main();
+}
