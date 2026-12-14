@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { compareFlags, gitRefFor, parseArticleFlags } from './check-feature-flags.js';
 
-const excluded = new Set(['copilotFlag']);
+const options = { excluded: new Set(['copilotFlag']), upcoming: new Set(['nextFlag']) };
 
 test('gitRefFor uses the tag of a release', () => {
   assert.equal(
@@ -48,21 +48,36 @@ Legacy styles.
 });
 
 test('compareFlags passes when the article lists exactly the declared flags', () => {
-  assert.deepEqual(compareFlags(['a', 'b'], new Set(['a', 'b']), excluded), {
+  assert.deepEqual(compareFlags(['a', 'b'], new Set(['a', 'b']), options), {
     undocumented: [],
     stale: [],
+    released: [],
   });
 });
 
 test('compareFlags reports declared flags missing from the article', () => {
-  assert.deepEqual(compareFlags(['a', 'b'], new Set(['a']), excluded).undocumented, ['b']);
+  assert.deepEqual(compareFlags(['a', 'b'], new Set(['a']), options).undocumented, ['b']);
 });
 
 test('compareFlags reports listed flags that are not declared as stale', () => {
-  assert.deepEqual(compareFlags(['a'], new Set(['a', 'gone']), excluded).stale, ['gone']);
+  assert.deepEqual(compareFlags(['a'], new Set(['a', 'gone']), options).stale, ['gone']);
 });
 
 test('compareFlags ignores excluded flags', () => {
-  assert.deepEqual(compareFlags(['a', 'copilotFlag'], new Set(['a']), excluded).undocumented, []);
-  assert.deepEqual(compareFlags(['a'], new Set(['a', 'copilotFlag']), excluded).stale, []);
+  assert.deepEqual(compareFlags(['a', 'copilotFlag'], new Set(['a']), options).undocumented, []);
+  assert.deepEqual(compareFlags(['a'], new Set(['a', 'copilotFlag']), options).stale, []);
+});
+
+test('compareFlags accepts an upcoming flag that is not declared yet', () => {
+  assert.deepEqual(compareFlags(['a'], new Set(['a', 'nextFlag']), options), {
+    undocumented: [],
+    stale: [],
+    released: [],
+  });
+});
+
+test('compareFlags reports an upcoming flag once it is declared', () => {
+  assert.deepEqual(compareFlags(['a', 'nextFlag'], new Set(['a', 'nextFlag']), options).released, [
+    'nextFlag',
+  ]);
 });
