@@ -59,38 +59,39 @@ The method needs the session lock, which Flow holds in event listeners, in navig
 |[classname]`DisabledFeatureException`
 |The `viewTransitions` feature flag isn't enabled. The message tells how to enable it.
 
-|[classname]`UIDetachedException`
+|[classname]`IllegalStateException`
 |The UI isn't attached to a session.
 |===
 
 The browser runs the transition in three steps. It takes a snapshot of the page, applies the changes of the response, and then animates from the old snapshot to the new state of the page. JavaScript calls that the response makes, such as with [methodname]`Page.executeJs()`, run while the changes are applied, before the animation starts. The client counts as busy until the browser has applied the changes. TestBench waits for them, and so does the next message from the server.
 
-All <<{articles}/compatibility#,supported browsers>> have the View Transitions API, except Safari 17. It applies the changes without a transition. The browser also skips the animation, and applies the changes directly, in a hidden browser tab.
+All <<{articles}/compatibility#,supported browsers>> have the View Transitions API, except Safari 17. It applies the changes without a transition. In a hidden browser tab, every browser skips the animation and applies the changes directly.
 
 
 [[style]]
 == Styling the Transition
 
-By default, the browser cross-fades the whole page from the old snapshot to the new one. To animate an element on its own, give it a `view-transition-name` in CSS or with [methodname]`getStyle()`:
+By default, the browser cross-fades the whole page from the old snapshot to the new one. To animate an element on its own, give it a `view-transition-name` in CSS or with [methodname]`Style.setViewTransitionName()`:
 
 [source,java]
 ----
 for (Task task : tasks) {
     TaskRow row = new TaskRow(task);
     // The browser pairs the old and the new row by this name
-    row.getStyle().set("view-transition-name", "task-" + task.getId());
+    row.getStyle().setViewTransitionName("task-" + task.getId());
     rows.add(row);
 }
 ----
 
 The browser pairs the element with the same name in the old and the new state, and animates its position and size between the two. An element that has a name only in the new state appears, and one that has a name only in the old state disappears. Each name must be unique on the page while the browser captures it. When two elements have the same name, the browser skips the whole transition.
 
-You can change the animation with the `::view-transition-group()`, `::view-transition-old()` and `::view-transition-new()` pseudo-elements. The `view-transition-class` property lets one rule style the groups of many named elements. The following styles make new rows slide in from the top and removed rows shrink away:
+You can change the animation with the `::view-transition-group()`, `::view-transition-old()` and `::view-transition-new()` pseudo-elements. The `view-transition-class` property, set with [methodname]`Style.setViewTransitionClass()`, lets one rule style the groups of many named elements. The following styles make new rows slide in from the top and removed rows shrink away:
 
 [source,java]
 ----
-row.getStyle().set("view-transition-name", "message-" + message.getId());
-row.getStyle().set("view-transition-class", "message");
+row.getStyle()
+        .setViewTransitionName("message-" + message.getId())
+        .setViewTransitionClass("message");
 ----
 
 [source,css]
@@ -147,8 +148,7 @@ To make a card grow into a detail panel, give the card and the panel the same na
 ----
 private Component card(Product product) {
     Div picture = picture(product);
-    picture.getStyle().set("view-transition-name",
-            "picture-" + product.getId());
+    picture.getStyle().setViewTransitionName("picture-" + product.getId());
     NativeButton card = new NativeButton("", event -> open(product));
     card.add(picture);
     return card;
@@ -158,8 +158,7 @@ private void open(Product product) {
     UI.getCurrent().enableViewTransition();
     Div picture = picture(product);
     // The same name as the card, so the card morphs into the panel
-    picture.getStyle().set("view-transition-name",
-            "picture-" + product.getId());
+    picture.getStyle().setViewTransitionName("picture-" + product.getId());
     detail.removeAll();
     detail.add(picture, new Paragraph(product.getDescription()));
     replace(catalog, detail);
@@ -267,7 +266,6 @@ This requires <<{articles}/flow/advanced/server-push#,server push>>.
 
 == Limitations
 
-* A visibility change with [methodname]`setVisible()` is applied before the browser takes its snapshot of the old state, so it isn't animated. Add and remove the components, or use [methodname]`replace()`, instead.
 * The transition covers every change in the response and the whole page. A change that another part of the UI makes in the same response is animated too, and every named element on the page takes part.
 * The server isn't told whether the browser animated the changes, or when the animation finished.
 * The rows of a [classname]`Grid` can't have names of their own, because the grid reuses its row elements for other items. The grid can only animate as a whole.
