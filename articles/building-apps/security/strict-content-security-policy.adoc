@@ -118,7 +118,7 @@ The following APIs work under a strict policy without changes:
 - The `filter` of [annotationname]`@DomEvent` and the values of [annotationname]`@EventData`, which the build puts into the bundle
 - The built-in renderers of Grid and other UI components, such as [classname]`LocalDateRenderer` and [classname]`ComponentRenderer`, unless a subclass overrides [methodname]`getTemplateExpression()`
 
-A production build that optimizes the bundle, which is the default, only includes the [annotationname]`@DomEvent` classes and the [annotationname]`@JsDefinition` interfaces that it reaches from the routes of the application. If you use one of them only through reflection, name it in [annotationname]`@Uses` on a class that the build reaches.
+A production build that optimizes the bundle, which is the default, only includes the [annotationname]`@DomEvent` classes and the [annotationname]`@JsDefinition` interfaces that it reaches from the routes of the application. If you use one of them only through reflection, name it in [annotationname]`@Uses` on a class that the build reaches. For a definition that imports a module with [annotationname]`@JsDefinitionImport`, put [annotationname]`@Uses` on a class that a view reaches, see <<{articles}/flow/component-internals/element-api/calling-javascript#module-reachability,Loading the Modules with the Views>>.
 
 
 [[replace-a-call-to-executejs]]
@@ -240,7 +240,9 @@ public interface MyChartJs extends JsInvokers {
 getElement().executeJs(MyChartJs.class).init(options);
 ----
 
-The module is loaded by the first call that needs it. The call waits for the module, so its JavaScript runs after the calls that follow it in the same round trip. When later calls depend on it, such as calls to a connector that the first call sets up, declare the functions in an interface that extends [interfacename]`JsModuleInvokers` instead. Its modules are loaded with the views that use it, or at startup in development mode, so its calls usually run in order. A call made before any view that uses the interface has been shown still waits for the module. In the JavaScript, the module is `this`, and a method without [annotationname]`@JsExpression` calls the function of the module with the same name:
+The module is loaded with the views that use the interface, the same way as a [annotationname]`@JsModule` of a component, or at startup in development mode. So the call doesn't wait for the module. In a production build that optimizes the bundle, a call made when no view that reaches the interface has been loaded fails with an error that names the module. See <<{articles}/flow/component-internals/element-api/calling-javascript#module-reachability,Loading the Modules with the Views>> for how to fix that with [annotationname]`@Uses`. In development mode, an import added while the application runs needs a restart of the application. Until then, the call fails.
+
+To call the functions of the module without an expression for each, declare them in an interface that extends [interfacename]`JsModuleInvokers` instead. In the JavaScript, the module is `this`, and a method without [annotationname]`@JsExpression` calls the function of the module with the same name:
 
 [source,java]
 ----
@@ -262,7 +264,7 @@ addAttachListener(event -> event.getUI().getPage()
 
 An [classname]`Element` argument arrives as `null` when the element isn't attached when Vaadin sends the call. That's why the example makes the call when the component is attached.
 
-The module doesn't need a [annotationname]`@JsModule` any more, so you can remove it. Keep it only if the module has to run code at startup, before the first call.
+The module doesn't need a [annotationname]`@JsModule` any more, so you can remove it: the import loads it with the views that use the interface, as the [annotationname]`@JsModule` did.
 
 A path starting with `./` is resolved like the path of a [annotationname]`@JsModule`. The build fails when it can't find the file. See <<{articles}/flow/component-internals/element-api/calling-javascript#importing-module-exports,Importing Module Exports>> for the details.
 
