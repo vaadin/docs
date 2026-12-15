@@ -2,7 +2,7 @@
 title: Move Components with Drag & Drop
 page-title: Move Components with Drag & Drop in Vaadin Copilot
 description: Rearrange a view by dragging its components, in the view or in the Outline.
-meta-description: Use Vaadin Copilot to rearrange a view by dragging its components, in the running application or in the Outline, and have the Java code change with it.
+meta-description: Use Vaadin Copilot to rearrange a view by dragging its components, in the running application or in the Outline, and have your source code change with it.
 order: 90
 ---
 
@@ -16,4 +16,55 @@ include::../_walkthrough-drag-and-drop.adoc[]
 
 == Where a Component Goes
 
-While you drag, drop zones show where the component can go. In a form layout, the drop zone before a field is a narrow strip at the field's left edge. When the drop zone you want is hard to hit, drag in the Outline instead.
+While you drag, drop zones show where the component can go. In a form layout, the drop zone before a field is a narrow strip at the field's left edge. In auto-responsive mode, only fields wrapped in a form row have one, as described in <<#form-rows,Form Rows>>. When the drop zone you want is hard to hit, drag in the Outline instead.
+
+Copilot can't move a component when the component and the container you drop it into are created in different files. For example, the container is created in a component class of its own, or you drag a component out of such a class into the view. It then shows a message that it can't move the component from one file to another. This applies to Java and Kotlin views.
+
+
+[role="since:com.vaadin:vaadin@V25.4"]
+=== Form Rows
+
+A form layout in <<{articles}/components/form-layout#auto-responsive-mode,auto-responsive mode>> can arrange its fields in <<{articles}/components/form-layout#form-rows,form rows>>. Copilot shows two kinds of drop zones for these rows:
+
+- Drop zones before and after each field in a row. The component goes into that row, at that position.
+- Drop zones above the first row, between rows, and below the last row. They span the full width of the form layout. The component goes into a new row of its own, in a new [methodname]`addFormRow()` call. In a Kotlin view, you can't move an existing component this way. See <<#moving-components-in-kotlin-views,Moving Components in Kotlin Views>>.
+
+These drop zones put the component in place directly, without the dialog described in <<#choose-how-a-component-is-added,Choose How a Component Is Added>>. In auto-responsive mode, a field that isn't wrapped in a form row gets no drop zones of its own in the view. You can still move it in the Outline. In an auto-responsive form layout without any form rows, drop onto the form layout as a whole, and choose a method in the dialog.
+
+In the Outline, each form row is a node under its form layout. A field that's added with [methodname]`add()` isn't wrapped in a form row, so it's a node directly under the form layout. A form row that your code creates as a [classname]`FormRow` component is an ordinary node, which you can drag like any other.
+
+A form row that [methodname]`addFormRow()` creates is an <<../basics/go-to-source#implicitly-created-components,implicitly created component>>, so the Outline shows its node in a dimmed color, and you can't drag it. Drop onto the node to add the component as the last one in that row. When the node is expanded, drop right below it to add the component as the first one in that row. Copilot refuses a drop above the node, a drop below a collapsed node, and a drop onto a row that has no fields besides the one you drag. It then shows an *Invalid drop target* message.
+
+A row that [methodname]`addFormRow()` creates can't be moved as a unit. To move it, drag its first field to a full-width drop zone between the rows, which makes a new row. Then drag the remaining fields to the drop zones beside that field. When a row's last field moves out, Copilot removes the empty [methodname]`addFormRow()` call.
+
+
+== Choose How a Component Is Added
+
+When you drop a component onto another component as a whole, Copilot opens the [guilabel]*Place component* dialog. In the view, that's the drop zone that covers the whole component. In the Outline, it's a drop onto the component's node. In the dialog, you choose the method that adds the component, for example a form layout's [methodname]`addFormRow()` instead of [methodname]`add()`.
+
+A drop zone at a position, such as before a field, doesn't open the dialog. Neither does a drop onto the node of a form row that [methodname]`addFormRow()` creates, as described in <<#form-rows,Form Rows>>. In the view, an empty vertical or horizontal layout, or an empty HTML container such as a `div`, has a drop zone that adds the component with [methodname]`add()` directly. In the Outline, a drop onto the node of such an empty component opens the dialog. An empty form layout opens the dialog in the view, too.
+
+The dialog lists the methods that accept the dropped component, each with the actions it offers:
+
+- [guilabel]*Add* adds the component with that method. A method whose name starts with `set` shows [guilabel]*Set* instead.
+- When the code already calls the method, the dialog shows the current arguments. Hover over them and click [guilabel]*Replace* to put the component in their place.
+
+A method that takes several components offers [guilabel]*Add* whether or not the code already calls it. A method that takes a single component offers [guilabel]*Add* or [guilabel]*Set* until the code calls it, and then only [guilabel]*Replace*. Click [guilabel]*Cancel* to close the dialog without adding the component. In a Kotlin view, you can't move a component with the dialog. See <<#moving-components-in-kotlin-views,Moving Components in Kotlin Views>>.
+
+[role="since:com.vaadin:vaadin@V25.4"]
+=== Form Rows in the Dialog
+
+When a form layout in auto-responsive mode has no [methodname]`addFormRow()` calls yet, the dialog lists [methodname]`addFormRow()` once, and [guilabel]*Add* adds the component in a new call. When it has such calls, the dialog lists each call on a line of its own. Each row's line offers [guilabel]*Add*, which puts the component into that row, and [guilabel]*Replace*, which puts it in place of the row's components. The last line, [guilabel]*New row*, adds the component in a new [methodname]`addFormRow()` call after the existing ones.
+
+Rows that your code adds as [classname]`FormRow` components don't get lines of their own. To put a component into such a row, use the drop zones before and after its fields. To fill a row that has no fields, or to choose a method of the row such as [methodname]`addFormItem()`, use the Outline. Drop onto the row's node, and choose the method in the dialog.
+
+
+[role="since:com.vaadin:vaadin@V25.4"]
+== Moving Components in Kotlin Views
+
+Copilot moves components in Kotlin views, too, with these exceptions:
+
+- A component that's created inline in the call that adds it, such as `add(Button("Save"))`. Give the component a variable first.
+- A move that adds the component with a specific method: one that you choose in the *Place component* dialog, or a new row from a full-width drop zone between form rows.
+
+In these cases, Copilot shows a message that the move isn't supported, and the code stays as it is.
