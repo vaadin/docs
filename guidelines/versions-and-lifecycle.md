@@ -54,9 +54,7 @@ specific versions, and Vale's version rule is disabled for them.
 When a page needs the current version of Vaadin or of a dependency, use the
 attributes in `articles/_vaadin-version.adoc` (`{vaadin-version}`,
 `{spring-boot-version}`, …). Most of them are derived from `pom.xml` by
-`scripts/sync-versions.mjs`; do not edit those by hand. While `pom.xml` uses a
-snapshot, the derived attributes keep their last non-snapshot version, as
-readers can't resolve a snapshot from Maven Central.
+`scripts/sync-versions.mjs`; do not edit those by hand.
 
 ## Feature Flags
 
