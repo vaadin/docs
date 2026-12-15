@@ -67,7 +67,7 @@ one.
 | Maven Compile       | The Java examples compile and their tests under `src/test` pass.             | `mvn test`                                    |
 | Format Check        | The Java examples are formatted with the Vaadin Java conventions.             | `mvn spotless:apply`                          |
 | Check Redirects     | A moved or removed page leaves a redirect behind, and every redirect resolves. | `npm run check-redirects`                     |
-| Check Versions      | `articles/_vaadin-version.adoc` matches `pom.xml`, except that a snapshot in `pom.xml` keeps the last non-snapshot version; fixed automatically on the PR branch. | `npm run sync-versions -- --fix`    |
+| Check Versions      | `articles/_vaadin-version.adoc` matches `pom.xml`; while `pom.xml` uses a snapshot, the derived attributes keep their last non-snapshot version. Fixed automatically on the PR branch. | `npm run sync-versions -- --fix`    |
 | Check Feature Flags | Every feature flag in Flow and Flow Components is documented, and no stale ones are. | `node scripts/check-feature-flags.js`  |
 | Test                | The tests of the scripts under `scripts/`.                                    | `npm test`                                    |
 | Preview Deploy      | Deploys a preview of the site and comments its URL on the pull request.       | `npm run dspublisher:start`                   |
