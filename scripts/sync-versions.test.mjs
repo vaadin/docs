@@ -157,6 +157,18 @@ test('keeps the documented version while the build uses a snapshot', () => {
   });
 });
 
+test('refuses to keep a snapshot that is already documented', () => {
+  assert.throws(
+    () =>
+      resolveExpected(MAPPINGS, {
+        pom: POM.replace('25.3.0-beta3', '25.5-SNAPSHOT'),
+        adoc: ADOC.replace(':vaadin-version: 25.2.0', ':vaadin-version: 25.5-SNAPSHOT'),
+        resolveMaven: () => '25.5-SNAPSHOT',
+      }),
+    /:vaadin-version: is 25.5-SNAPSHOT/
+  );
+});
+
 test('a derived attribute has to come after the one it derives from', () => {
   const reversed = [...MAPPINGS].reverse();
   assert.throws(

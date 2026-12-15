@@ -147,7 +147,7 @@ export function updateAdocAttribute(adoc, name, value) {
   return adoc.replace(attributePattern(name), () => `:${name}: ${value}`);
 }
 
-export function isSnapshot(version) {
+function isSnapshot(version) {
   return version.endsWith('-SNAPSHOT');
 }
 
@@ -166,6 +166,11 @@ export function resolveExpected(mappings, { pom, resolveMaven, adoc }) {
     const documented = readAdocAttribute(adoc, attribute);
     if (documented === null) {
       throw new Error(`articles/_vaadin-version.adoc has no :${attribute}: attribute.`);
+    }
+    if (isSnapshot(documented)) {
+      throw new Error(
+        `:${attribute}: is ${documented}. Set it to the last version that isn't a snapshot.`
+      );
     }
     return documented;
   };
