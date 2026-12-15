@@ -126,6 +126,7 @@ test('fails when the artifact is missing from the dependency tree', () => {
 test('derives the start.vaadin.com version from the release train', () => {
   assert.equal(toStartPlatformVersion('25.3.0-beta3'), 'v25.3');
   assert.equal(toStartPlatformVersion('25.2.0'), 'v25.2');
+  assert.equal(toStartPlatformVersion('25.5-SNAPSHOT'), 'v25.5');
   assert.equal(toStartPlatformVersion('24.10.15'), 'v24.10');
   assert.throws(() => toStartPlatformVersion('nonsense'), /Can't derive/);
 });
