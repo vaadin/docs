@@ -21,7 +21,7 @@ const EXCLUDED_FLAGS = new Set(['copilotExperimentalFeatures']);
 // Flags documented ahead of the Vaadin release that adds them. They are not
 // reported as stale; the check fails once the version the docs build against
 // has them, so that they get removed from this list.
-const UPCOMING_FLAGS = new Set(['viewTransitions']);
+const UPCOMING_FLAGS = new Set([]);
 
 const SPI_SERVICE = 'META-INF/services/com.vaadin.experimental.FeatureFlagProvider';
 
