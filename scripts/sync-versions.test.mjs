@@ -126,7 +126,6 @@ test('fails when the artifact is missing from the dependency tree', () => {
 test('derives the start.vaadin.com version from the release train', () => {
   assert.equal(toStartPlatformVersion('25.3.0-beta3'), 'v25.3');
   assert.equal(toStartPlatformVersion('25.2.0'), 'v25.2');
-  assert.equal(toStartPlatformVersion('25.5-SNAPSHOT'), 'v25.5');
   assert.equal(toStartPlatformVersion('24.10.15'), 'v24.10');
   assert.throws(() => toStartPlatformVersion('nonsense'), /Can't derive/);
 });
@@ -141,6 +140,20 @@ test('resolves every mapped attribute from its own source', () => {
     'spring-boot-version': '4.1.0',
     'vaadin-flow-version': '25.3.0-beta4',
     'vaadin-start-platform-version': 'v25.3',
+  });
+});
+
+test('keeps the documented version while the build uses a snapshot', () => {
+  const expected = resolveExpected(MAPPINGS, {
+    pom: POM.replace('25.3.0-beta3', '25.5-SNAPSHOT'),
+    adoc: ADOC,
+    resolveMaven: () => '25.5-SNAPSHOT',
+  });
+  assert.deepEqual(Object.fromEntries(expected), {
+    'vaadin-version': '25.2.0',
+    'spring-boot-version': '4.1.0',
+    'vaadin-flow-version': '25.2.0',
+    'vaadin-start-platform-version': 'v25.2',
   });
 });
 

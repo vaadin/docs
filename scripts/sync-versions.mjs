@@ -7,6 +7,10 @@
  * pom.xml is the source of truth: it's bumped by Vaadin Bot on every platform
  * release, while articles/_vaadin-version.adoc used to be updated by hand.
  *
+ * A snapshot version isn't written to the documentation: readers can't resolve
+ * it from Maven Central, so the attribute keeps the version it already has
+ * while the examples build against the snapshot.
+ *
  * Usage:
  *   node scripts/sync-versions.mjs              # check only; exits 1 when out of sync
  *   node scripts/sync-versions.mjs --fix        # rewrite the attributes
@@ -143,18 +147,33 @@ export function updateAdocAttribute(adoc, name, value) {
   return adoc.replace(attributePattern(name), () => `:${name}: ${value}`);
 }
 
+export function isSnapshot(version) {
+  return version.endsWith('-SNAPSHOT');
+}
+
 /**
- * Resolves what every mapped attribute should say. `derived` mappings read the
+ * Resolves what every mapped attribute should say. A snapshot resolves to the
+ * attribute's current value in `adoc`. `derived` mappings read the
  * already-resolved value of the attribute they're derived from, so the source of
  * a derivation has to come first in MAPPINGS.
  */
-export function resolveExpected(mappings, { pom, resolveMaven }) {
+export function resolveExpected(mappings, { pom, resolveMaven, adoc }) {
   const expected = new Map();
+  const keepSnapshotOut = (attribute, version) => {
+    if (!isSnapshot(version)) {
+      return version;
+    }
+    const documented = readAdocAttribute(adoc, attribute);
+    if (documented === null) {
+      throw new Error(`articles/_vaadin-version.adoc has no :${attribute}: attribute.`);
+    }
+    return documented;
+  };
   for (const { attribute, source } of mappings) {
     if (source.kind === 'pom') {
-      expected.set(attribute, extractPomVersion(pom, source));
+      expected.set(attribute, keepSnapshotOut(attribute, extractPomVersion(pom, source)));
     } else if (source.kind === 'maven') {
-      expected.set(attribute, resolveMaven(source.artifact));
+      expected.set(attribute, keepSnapshotOut(attribute, resolveMaven(source.artifact)));
     } else if (source.kind === 'derived') {
       const from = expected.get(source.from);
       if (from === undefined) {
@@ -177,7 +196,7 @@ function main() {
 
   const pom = readFileSync(POM_PATH, 'utf-8');
   let adoc = readFileSync(ADOC_PATH, 'utf-8');
-  const expected = resolveExpected(mappings, { pom, resolveMaven: resolveFromMaven });
+  const expected = resolveExpected(mappings, { pom, adoc, resolveMaven: resolveFromMaven });
 
   const outdated = [];
   for (const { label, attribute } of mappings) {
