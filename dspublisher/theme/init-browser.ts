@@ -28,6 +28,17 @@ if (!localStorage.getItem('vaadin.docsApp.preferredExample')) {
   localStorage.setItem('vaadin.docsApp.preferredExample', 'Java');
 }
 
+// Following a link within the docs swaps the new page in without a reload: Astro parses it into a
+// detached document and moves the content over. Browsers refuse to load a <video> in such a document
+// and don't try again once it's in the page, so load those videos here.
+document.addEventListener('astro:after-swap', () => {
+  for (const video of document.querySelectorAll('video')) {
+    if (video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) {
+      video.load();
+    }
+  }
+});
+
 declare global {
   interface Window {
     DiscourseEmbed?: {

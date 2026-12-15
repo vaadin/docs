@@ -72,6 +72,45 @@ private void handleClick(DomEvent event) {
 
 To map a DOM node to its server-side [classname]`Element`, use [since:com.vaadin:vaadin@V25.4]#[methodname]`addEventDataElementPath()`# with a path such as `event.relatedTarget`, and read the element with [methodname]`DomEvent.getEventDataElement()`.
 
+[role="since:com.vaadin:vaadin@V25.5"]
+=== Built-in Event Data
+
+For common values, the static methods of [classname]`DomEventData` create the event data. Pass it to [methodname]`addEventData()`, and read the value with [methodname]`DomEvent.getEventData(DomEventData)`.
+
+[cols="1,2",options=header]
+|===
+| Method | Description
+
+| [methodname]`DomEventData.closestAttribute(selector, attribute)`
+| The value of an attribute of the closest element that matches the CSS selector. The search starts at the event target and goes up to and including the element the listener is added to. It looks into open shadow roots and never goes past that element. The value is `null` when no element matches, or when the matching element has no such attribute.
+
+| [methodname]`DomEventData.clipboardData(mimeType)`
+| The pasted data of a MIME type, such as `text/plain` or `text/html`, from a `paste` event. The value is `null` when the event has no data of that type. It's always `null` for `copy` and `cut` events. For plain text and HTML on a component, <<{articles}/flow/browser-apis/clipboard-api#handling-paste-events,[methodname]`Clipboard.onPaste()`>> is simpler. It takes a [classname]`Component` rather than an [classname]`Element`.
+|===
+
+With [methodname]`closestAttribute()`, one listener on a list can tell which row was clicked, without a listener for each row. In this example, each row carries its ID in a `data-row` attribute:
+
+.Reading built-in event data
+[example]
+====
+[source,java]
+----
+DomEventData<String> rowId = DomEventData.closestAttribute("[data-row]", "data-row");
+list.addEventListener("click", event -> {
+    String id = event.getEventData(rowId); // <1>
+    if (id != null) { // <2>
+        // ...
+    }
+}).addEventData(rowId);
+----
+<1> The value has the type of the event data, here [classname]`String`.
+<2> A click that hits no row, such as one on the padding of the list, also reaches the listener, with `null` as the value. To send only clicks on rows, set the filter <<#built-in-filters,[methodname]`DomEventFilter.isTargetMatching("[data-row]")`>> on the registration with [methodname]`setFilterExpression()`.
+====
+
+The selector is checked only in the browser. An invalid selector throws there, which stops the event for every listener of the same event type on the element.
+
+The built-in event data is part of Flow, so it's in the frontend bundle without any declaration of your own, and works under a strict Content Security Policy.
+
 [role="since:com.vaadin:vaadin@V25.4"]
 === Declaring Event Data
 
@@ -83,20 +122,20 @@ For any other value, declare a method that returns [classname]`DomEventData` in 
 [source,java]
 ----
 @JsDefinition
-public interface ClipboardJs extends JsSnippets {
+public interface StyleJs extends JsSnippets {
 
-    @JsExpression("return event.clipboardData?.getData($0) || null;") // <1>
-    DomEventData<String> clipboardData(String mimeType);
+    @JsExpression("return getComputedStyle(element).getPropertyValue($0);") // <1>
+    DomEventData<String> computedStyle(String property);
 }
 
-private static final ClipboardJs CLIPBOARD = JsSnippets.of(ClipboardJs.class);
+private static final StyleJs STYLE = JsSnippets.of(StyleJs.class);
 
-private void addPasteListener(Element field) {
-    DomEventData<String> pasted = CLIPBOARD.clipboardData("text/plain");
-    field.addEventListener("paste", event -> {
-        String text = event.getEventData(pasted); // <2>
+private void addClickListener(Element button) {
+    DomEventData<String> color = STYLE.computedStyle("color");
+    button.addEventListener("click", event -> {
+        String value = event.getEventData(color); // <2>
         // ...
-    }).addEventData(pasted);
+    }).addEventData(color);
 }
 ----
 <1> The arguments of the method call are available to the expression as `$0`, `$1`, and so on.
@@ -112,10 +151,63 @@ The build adds the declared expression to the frontend bundle, so the browser do
 
 Filtering and debouncing are covered in detail in <<../events#limiting-event-frequency,Declaring and Firing Component Events>>, in the context of the `@DomEvent` annotation. However, you can configure the exact same settings through the [classname]`DomListenerRegistration` object.
 
+For a filter that's a property path, such as `event.key?.length`, use [since:com.vaadin:vaadin@V25.4]#[methodname]`setFilterByProperty()`#. The path starts with `event` or `element`, as for [methodname]`addEventDataPath()`, and the listener gets only the events for which the value is truthy.
+
+A listener has one filter. Another call of [methodname]`setFilterExpression()` or [methodname]`setFilterByProperty()` replaces it.
+
+[role="since:com.vaadin:vaadin@V25.5"]
+=== Built-in Filters
+
+For common cases, the static methods of [classname]`DomEventFilter` create the filter. Pass it to [methodname]`setFilterExpression()`. Only the events that pass the filter are sent to the server.
+
+[cols="1,2",options=header]
+|===
+| Filter | Description
+
+| [methodname]`DomEventFilter.isKey(String...)`
+| Keyboard events whose `key` is one of the given values, such as `"Enter"` or `"Escape"`. The `key` is the character or action the key produces, so it depends on the keyboard layout. Use it for keys with a meaning, such as submitting on Enter.
+
+| [methodname]`DomEventFilter.isCode(String...)`
+| Keyboard events whose `code` is one of the given values, such as `"KeyW"` or `"NumpadEnter"`. The `code` names the physical key and doesn't change with the keyboard layout. Use it when the position of the key matters, such as moving with W, A, S, and D.
+
+| [methodname]`DomEventFilter.isButton(int)` and [methodname]`DomEventFilter.isPrimaryButton()`
+| Mouse and pointer events whose `button` is the given value. Use them on events that a button press or release fires. On other mouse events, such as `mousemove`, the button is `0`, so [methodname]`isPrimaryButton()` passes them all. Button `0` is the primary button, `1` the middle one, and `2` the secondary one. A secondary click fires no `click` event, so use `mousedown`, `mouseup`, or `auxclick` for the other buttons.
+
+| [methodname]`DomEventFilter.isClickCountBetween(int, int)`
+| Mouse events whose click count, the `detail` of the event, is within the range, inclusive. A click from the keyboard has a click count of `0`.
+
+| [methodname]`DomEventFilter.isTargetSelf()`
+| Events dispatched to the element the listener is added to, not to one of its children. A child in the element's shadow DOM counts as a child.
+
+| [methodname]`DomEventFilter.isTargetMatching(String)`
+| Events whose target, or an ancestor of it up to and including the element the listener is added to, matches the CSS selector. The search looks into open shadow roots and never goes past that element.
+
+| [methodname]`DomEventFilter.isOutsideEditableField()`
+| Events that don't come from an `input`, a `textarea`, or an editable element, also inside the open shadow DOM of a web component. Use it, for example, for a keyboard shortcut that shouldn't fire while the user is typing.
+|===
+
+[methodname]`isKey()` and [methodname]`isCode()` are case-sensitive and throw an [classname]`IllegalArgumentException` when no values are given.
+
+.Using a built-in filter with [methodname]`setFilterExpression()`
+[example]
+====
+[source,java]
+----
+field.addEventListener("keydown", event -> submit())
+        .setFilterExpression(DomEventFilter.isKey("Enter"));
+----
+====
+
+The browser repeats `keydown` events while a key is held down, and [methodname]`isKey()` and [methodname]`isCode()` pass them too. Holding Enter in this example calls `submit()` again for each repeat. To ignore repeats, declare one filter that checks both the key and `!event.repeat`, since a listener has only one filter.
+
+Like built-in event data, the built-in filters are in the frontend bundle without any declaration of your own, and work under a strict Content Security Policy. An invalid selector for [methodname]`isTargetMatching()` throws in the browser, which stops the event for every listener of the same event type on the element.
+
+Since a listener has one filter, declare one filter to check several conditions. Or keep one built-in filter and check the rest in the listener. For a shortcut that shouldn't fire while the user is typing, filter with [methodname]`isOutsideEditableField()`, call [methodname]`addEventDataPath("event.key")`, and compare the key in the listener. All key presses outside editable fields then reach the server, not only the shortcut key. For a shortcut that may also fire while the user is typing, use <<../shortcut#,Keyboard Shortcuts>> instead, which sends only the shortcut to the server.
+
 [role="since:com.vaadin:vaadin@V25.4"]
 === Declaring a Filter
 
-To filter events, declare the filter as a method that returns [classname]`DomEventFilter` in a [interfacename]`JsSnippets` interface, and pass what the method returns to [methodname]`setFilterExpression()`. Like declared event data, the expression gets the DOM `event` and the `element` the listener is added to, and returns `true` for the events to send to the server.
+To filter events in other ways, declare the filter as a method that returns [classname]`DomEventFilter` in a [interfacename]`JsSnippets` interface, and pass what the method returns to [methodname]`setFilterExpression()`. Like declared event data, the expression gets the DOM `event` and the `element` the listener is added to, and returns `true` for the events to send to the server.
 
 .Declaring a filter and using it with [methodname]`setFilterExpression()`
 [example]
@@ -125,19 +217,18 @@ To filter events, declare the filter as a method that returns [classname]`DomEve
 @JsDefinition
 public interface KeyFiltersJs extends JsSnippets {
 
-    @JsExpression("return event.key === $0;") // <1>
-    DomEventFilter isKey(String key);
+    @JsExpression("return event.ctrlKey && event.key === $0;") // <1>
+    DomEventFilter isCtrlKey(String key);
 }
 
 private static final KeyFiltersJs FILTERS = JsSnippets.of(KeyFiltersJs.class);
 
-private void addSubmitOnEnter(Element field) {
+private void addSubmitOnCtrlEnter(Element field) {
     field.addEventListener("keydown", event -> submit())
-            .setFilterExpression(FILTERS.isKey("Enter"));
+            .setFilterExpression(FILTERS.isCtrlKey("Enter"));
 }
 ----
 <1> As with event data, the arguments of the method call are available as `$0`, `$1`, and so on.
 ====
-
 
 [discussion-id]`465CAE8B-8B0D-426B-818F-1CF58A9BD034`
