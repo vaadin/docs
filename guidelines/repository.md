@@ -44,9 +44,10 @@ what the published documentation shows by default, gets that release's
 `target/…` label (`target/v25.3`), and is cherry-picked to its branch after it
 is merged — see `CONVENTIONS.md`. Do not add labels for older
 releases. A cherry-pick that does not apply cleanly is labeled
-`need to pick manually …` and has to be backported by hand. The Auto Merge
-workflow approves and merges a cherry-pick to a release branch once its checks
-pass. A cherry-pick to `main` is merged by hand.
+`need to pick manually …` and has to be backported by hand. Once the checks of
+a cherry-pick to a release branch pass, the Auto Merge workflow approves it and
+turns on auto merge. A cherry-pick whose conflict Claude resolved still needs a
+human review. A cherry-pick to `main` is merged by hand.
 
 A change made only on a release branch is lost when the next release branch is
 cut from `main`. The Forward-Port to Main workflow therefore labels a pull
