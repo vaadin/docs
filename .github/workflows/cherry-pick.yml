@@ -1,0 +1,76 @@
+name: Cherry Pick
+
+# Cherry-picks merged pull requests labeled target/<branch> to that branch and
+# opens a pull request per pick, see the cherry-pick action in
+# vaadin/github-actions. Auto Merge (auto-merge.yml) approves and merges the
+# picks that went through cleanly.
+#
+# The workflow starts in dry-run mode: it only logs what it would pick, while
+# the existing cherry-pick job keeps making the real picks. Once the logs look
+# right, that job is turned off for this repository and dry-run is removed.
+
+on:
+  # Merges into main.
+  push:
+    branches:
+      - main
+  # Catches pull requests merged into release branches, such as the forward
+  # ports labeled target/main, and target/* labels added after the merge.
+  schedule:
+    - cron: '0 */3 * * *'
+  workflow_dispatch:
+
+# Every run picks up everything that is pending, so queue runs instead of
+# running them in parallel.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  cherry-pick:
+    # Forks have neither the token nor the labels.
+    if: github.repository == 'vaadin/docs'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          # The action pushes with an explicit token; no credentials are kept
+          # in .git/config so Claude cannot push.
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+
+      - name: Cherry-pick
+        uses: vaadin/github-actions/cherry-pick@e62ef2812a7126e81f0ba709b638c5b856bdaaca # main
+        env:
+          MAVEN_ARGS: -ntp -B
+        with:
+          github-token: ${{ secrets.CHERRY_PICK_TOKEN }}
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          dry-run: true
+          verify-instructions: |
+            - Keep the content of the target branch where the change does not
+              apply to it: a page or a feature that does not exist in that
+              release stays out.
+            - If the pick changes Java examples under src/, format them with
+              mvn spotless:apply and make sure they compile with
+              mvn test-compile. Adapt the change to the API of the target
+              branch instead of committing code that does not compile.
+            - Do not run the tests, the redirect check or the site build, the
+              checks of the pull request run them.
+          extra-allowed-tools: Bash(mvn:*)
