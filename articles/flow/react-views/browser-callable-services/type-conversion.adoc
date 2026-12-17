@@ -50,7 +50,7 @@ The Java types map to TypeScript types as follows:
 
 |Enums
 |An `enum` with the same constants
-|The name of the constant.
+|The name of the constant, unless Jackson writes it as another string. See <<#enums,Enums>>.
 
 |Arrays and collections, such as `List` and `Set`
 |`Array`
@@ -150,7 +150,7 @@ To get a JavaScript `Date` from the string of an `Instant`, a `Date`, or an `Off
 [[enums]]
 == Enums
 
-An enum becomes a TypeScript `enum` with the same constants, and its values travel as the names of the constants:
+An enum becomes a TypeScript `enum` with the same constants. By default, its values travel as the names of the constants:
 
 [source,java]
 ----
@@ -168,7 +168,29 @@ enum Priority {
 }
 ----
 
-The fields and the methods of the enum don't become part of the TypeScript type. A name that doesn't match a constant fails the call with an `EndpointValidationError`. The names are case-sensitive.
+The value of each constant is the string that Jackson writes for it. When a constant is written under another name, such as with [annotationname]`@JsonProperty`, the TypeScript constant keeps the Java name and gets that string as its value:
+
+[source,java]
+----
+public enum Priority {
+    @JsonProperty("low") LOW,
+    NORMAL,
+    HIGH
+}
+----
+
+[source,typescript]
+----
+enum Priority {
+  LOW = 'low',
+  NORMAL = 'NORMAL',
+  HIGH = 'HIGH',
+}
+----
+
+An enum that overrides [methodname]`toString()` is written with the string that [methodname]`toString()` returns, so its TypeScript values are those strings, too. A constant that Jackson writes as something other than a string, such as a number with `@JsonFormat(shape = JsonFormat.Shape.NUMBER)`, keeps its name as the TypeScript value, which doesn't match what the server sends. The object mapper bean described in <<#object-mapper,Object Mapper>> doesn't change the generated values.
+
+The fields and the methods of the enum don't become part of the TypeScript type. A value that doesn't match a constant fails the call with an `EndpointValidationError`. The values are case-sensitive.
 
 
 [[objects]]
