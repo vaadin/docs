@@ -145,24 +145,25 @@ Some steps don't retry, such as reading a value with [methodname]`textContent()`
 - The page has finished loading.
 - No server round-trip or other client-side work of Vaadin is in progress.
 
-The page that Vaadin shows while the development server is starting doesn't define `ready()`, so wait for the function first. Playwright's [methodname]`evaluate()` then waits for the promise. The following steps from the earlier test click the button and wait before reading the message:
+While the development server is starting, Vaadin shows a page that sets `window.Vaadin.Flow.ready` to `false` instead of a function. After opening a view, wait until it's a function before the first call. Playwright's [methodname]`evaluate()` then waits for the promise. The following test opens the view, waits for Vaadin, and takes a screenshot:
 
 [source,java]
 ----
-import static org.junit.jupiter.api.Assertions.assertEquals;
+@Test
+void screenshotOfMainView() {
+    page.navigate("http://localhost:" + port + "/");
+    page.waitForFunction(
+            "() => typeof window.Vaadin?.Flow?.ready === 'function'"); // <1>
+    page.evaluate("() => window.Vaadin.Flow.ready({ timeout: 10000 })"); // <2>
 
-// ...
-
-page.getByRole(AriaRole.BUTTON,
-        new Page.GetByRoleOptions().setName("Click me")).click();
-page.waitForFunction(
-        "() => typeof window.Vaadin?.Flow?.ready === 'function'"); // <1>
-page.evaluate("() => window.Vaadin.Flow.ready({ timeout: 10000 })"); // <2>
-
-assertEquals("Clicked!", page.locator("#msg").textContent());
+    page.screenshot(new Page.ScreenshotOptions()
+            .setPath(Paths.get("target/main-view.png")));
+}
 ----
-<1> Waits until the application page has loaded and defines `ready()`.
+<1> Waits until the browser is no longer on the development server's startup page.
 <2> The optional `timeout` is the longest time to wait, in milliseconds. It defaults to 30 seconds. If Vaadin is still busy after it, the promise rejects and [methodname]`evaluate()` throws a [classname]`PlaywrightException`.
+
+For a value on the page, prefer an assertion that retries, such as [methodname]`hasText()`, as in the first test.
 
 
 [[dramafinder]]
