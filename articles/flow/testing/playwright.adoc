@@ -12,7 +12,7 @@ include::{articles}/_vaadin-version.adoc[]
 
 link:https://playwright.dev/java/[Playwright] is an open source end-to-end testing library developed by Microsoft. It works well with Vaadin applications. Its Java API runs your tests in Chromium, Firefox, and WebKit, and its locators find Vaadin components by their role, label, and text, including the parts inside shadow DOM.
 
-Playwright doesn't track when the Vaadin server has processed a request. Instead, its actions and assertions retry until the page reaches the expected state or a timeout passes, which covers the server round-trips of a Vaadin application in most tests. When a test needs the application to be idle, it can <<waiting-for-vaadin,wait for Vaadin>> explicitly. For UI components with a more complex structure, such as [classname]`ComboBox`, [classname]`DatePicker`, and [classname]`Grid`, the <<dramafinder,DramaFinder>> library adds a typed Java API on top of Playwright.
+Playwright doesn't track when the Vaadin server has processed a request. Instead, its actions and assertions retry until the page reaches the expected state or a timeout passes, which covers the server round-trips of a Vaadin application in most tests. When a test needs the application to be idle, it can [since:com.vaadin:vaadin@V25.5]#<<waiting-for-vaadin,wait for Vaadin>>#. For UI components with a more complex structure, such as [classname]`ComboBox`, [classname]`DatePicker`, and [classname]`Grid`, the <<dramafinder,DramaFinder>> library adds a typed Java API on top of Playwright.
 
 This page describes how to set up Playwright for a Spring Boot-based Vaadin application and how to write a test. In other kinds of applications, only starting and stopping the server differs. For example, you can use the `pre-integration-test` and `post-integration-test` phases, as shown in <<end-to-end/getting-started#,Getting Started with TestBench>>.
 
@@ -137,25 +137,31 @@ Prefer the locators that match what a user sees, such as [methodname]`getByRole(
 
 
 [[waiting-for-vaadin]]
+[role="since:com.vaadin:vaadin@V25.5"]
 == Waiting for Vaadin
 
 Some steps don't retry, such as reading a value with [methodname]`textContent()` or taking a screenshot. Before such a step, a test can wait until Vaadin is idle. The `window.Vaadin.Flow.ready()` function in the browser returns a promise that resolves once the following conditions hold:
 
 - The page has finished loading.
-- The development server, if any, has started.
 - No server round-trip or other client-side work of Vaadin is in progress.
 
-Playwright's [methodname]`evaluate()` waits for the promise:
+The page that Vaadin shows while the development server is starting doesn't define `ready()`, so wait for the function first. Playwright's [methodname]`evaluate()` then waits for the promise. The following steps from the earlier test click the button and wait before reading the message:
 
 [source,java]
 ----
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+// ...
+
+page.getByRole(AriaRole.BUTTON,
+        new Page.GetByRoleOptions().setName("Click me")).click();
 page.waitForFunction(
         "() => typeof window.Vaadin?.Flow?.ready === 'function'"); // <1>
 page.evaluate("() => window.Vaadin.Flow.ready({ timeout: 10000 })"); // <2>
 
 assertEquals("Clicked!", page.locator("#msg").textContent());
 ----
-<1> The page that Vaadin shows while the development server is starting has no `ready()` function. Waiting for the function covers that case.
+<1> Waits until the application page has loaded and defines `ready()`.
 <2> The optional `timeout` is the longest time to wait, in milliseconds. It defaults to 30 seconds. If Vaadin is still busy after it, the promise rejects and [methodname]`evaluate()` throws a [classname]`PlaywrightException`.
 
 
