@@ -5,7 +5,7 @@ import { Switch } from '@vaadin/react-components/Switch.js';
 
 function Example() {
   return (
-    <HorizontalLayout theme="spacing">
+    <HorizontalLayout theme="spacing" style={{ justifyContent: 'space-around' }}>
       {/* tag::snippet[] */}
       <Switch theme="icon" label="Icon" checked />
       <Switch theme="small" label="Small" />

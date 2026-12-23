@@ -15,7 +15,7 @@ export class Example extends LitElement {
 
   protected override render() {
     return html`
-      <vaadin-horizontal-layout theme="spacing">
+      <vaadin-horizontal-layout theme="spacing" style="justify-content: space-around">
         <!-- tag::snippet[] -->
         <vaadin-switch theme="icon" label="Icon" checked></vaadin-switch>
         <vaadin-switch theme="small" label="Small"></vaadin-switch>

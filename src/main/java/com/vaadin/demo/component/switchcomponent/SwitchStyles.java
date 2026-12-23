@@ -11,6 +11,7 @@ public class SwitchStyles extends HorizontalLayout {
 
     public SwitchStyles() {
         setPadding(false);
+        setJustifyContentMode(JustifyContentMode.AROUND);
 
         // tag::snippet[]
         Switch icon = new Switch("Icon");
