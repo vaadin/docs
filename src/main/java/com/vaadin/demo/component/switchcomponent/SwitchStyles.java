@@ -2,12 +2,12 @@ package com.vaadin.demo.component.switchcomponent;
 
 import com.vaadin.flow.component.checkbox.Switch;
 import com.vaadin.flow.component.checkbox.SwitchVariant;
-import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.router.Route;
 import com.vaadin.demo.DemoExporter; // hidden-source-line
 
 @Route("switch-styles")
-public class SwitchStyles extends VerticalLayout {
+public class SwitchStyles extends HorizontalLayout {
 
     public SwitchStyles() {
         setPadding(false);
