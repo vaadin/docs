@@ -8,9 +8,7 @@ function Example() {
     <VerticalLayout theme="spacing">
       {/* tag::snippet[] */}
       <Switch theme="icon" label="Icon" checked />
-      {/* Only for Aura */}
       <Switch theme="small" label="Small" />
-      {/* Only for Aura */}
       <Switch theme="reverse" label="Reverse" />
       {/* end::snippet[] */}
     </VerticalLayout>

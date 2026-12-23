@@ -18,9 +18,7 @@ export class Example extends LitElement {
       <vaadin-vertical-layout theme="spacing">
         <!-- tag::snippet[] -->
         <vaadin-switch theme="icon" label="Icon" checked></vaadin-switch>
-        <!-- Only for Aura -->
         <vaadin-switch theme="small" label="Small"></vaadin-switch>
-        <!-- Only for Aura -->
         <vaadin-switch theme="reverse" label="Reverse"></vaadin-switch>
         <!-- end::snippet[] -->
       </vaadin-vertical-layout>

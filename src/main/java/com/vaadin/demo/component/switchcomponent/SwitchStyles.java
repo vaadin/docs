@@ -18,11 +18,9 @@ public class SwitchStyles extends VerticalLayout {
         icon.setValue(true);
 
         Switch small = new Switch("Small");
-        // Only for Aura
         small.addThemeVariants(SwitchVariant.AURA_SMALL);
 
         Switch reverse = new Switch("Reverse");
-        // Only for Aura
         reverse.addThemeVariants(SwitchVariant.AURA_REVERSE);
         // end::snippet[]
 
