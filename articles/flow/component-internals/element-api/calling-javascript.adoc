@@ -128,11 +128,11 @@ public void updateTooltip() {
 ----
 ====
 
-Nothing about the JavaScript is decided at the call site: the build generates one function per declared expression into the bundle, and the client runs that function after looking it up by an identifier of the JavaScript. The expression itself is never sent to the browser, and a production bundle carries the generated functions only -- the Java names stay on the server. A method without [annotationname]`@JsExpression` is the exception: the JavaScript it runs calls the function of the same name, so that name is in the bundle.
+Nothing about the JavaScript is decided at the call site: the build generates one function per declared expression into the bundle, and the client runs that function after looking it up by an identifier of the JavaScript. The expression itself isn't sent to the browser, and a production bundle carries the generated functions only -- the Java names stay on the server. [since:com.vaadin:vaadin@V25.5]#In the `off` Content Security Policy mode, the expression of a definition that the bundle lacks can be sent instead# (see <<#missing-definitions,Definitions the Bundle Lacks>>). A method without [annotationname]`@JsExpression` is another exception: the JavaScript it runs calls the function of the same name, so that name is in the bundle.
 
-A production build collects only the definitions it can reach from the entry points of the application, the same way it collects [annotationname]`@JsModule`. Definitions from Flow's own jar are always collected. A definition that's only used through reflection, or from code that no route or other entry point leads to, is left out of the bundle, and a call to it fails in the browser. To keep such a definition, name it with [annotationname]`@Uses` on a class that the build reaches. For a definition that imports modules, the annotated class also has to be one that a view reaches, see <<#module-reachability,Loading the Modules with the Views>>. See <<{articles}/flow/production/production-build#,Production Build>> for how [annotationname]`@Uses` works.
+A production build collects only the definitions it can reach from the entry points of the application, the same way it collects [annotationname]`@JsModule`. Definitions from Flow's own jar are always collected. A definition that's only used through reflection, or from code that no route or other entry point leads to, is left out of the bundle. To keep such a definition, name it with [annotationname]`@Uses` on a class that the build reaches. For a definition that imports modules, the annotated class also has to be one that a view reaches, see <<#module-reachability,Loading the Modules with the Views>>. See <<{articles}/flow/production/production-build#,Production Build>> for how [annotationname]`@Uses` works.
 
-This requires the default bundle optimization of the production build: with `optimizeBundle` set to `false`, every definition found on the classpath is collected. Development mode also collects every definition.
+Leaving a definition out requires the default bundle optimization of the production build: with `optimizeBundle` set to `false`, every definition found on the classpath is collected. Development mode also collects every definition.
 
 [NOTE]
 The interface is checked when [methodname]`executeJs(Class)` hands out the implementation. It must extend [interfacename]`JsInvokers` and be annotated with [annotationname]`@JsDefinition`. Every method must return `void`, [classname]`PendingJavaScriptResult`, or [classname]`JavaScriptResult` with a type argument that's known from the interface (see <<#typed-results,Typed Results>>); a method that returns a snippet type is refused with the method named. A method inherited from a parent interface that doesn't extend [interfacename]`JsInvokers` must be annotated with [annotationname]`@JsExpression`, since only methods declared in a [interfacename]`JsInvokers` interface can call a JavaScript function of the element. A `default` or `static` method is refused, since it's implemented in Java rather than declaring JavaScript to run in the browser.
@@ -201,9 +201,45 @@ The annotation applies to an interface whose methods are called through a defini
 
 The modules are loaded with the views that use the definition, the same way as a [annotationname]`@JsModule` of a component that those views use. So a call doesn't wait for its modules, and its JavaScript runs in the order of the calls. A chunk that loads slowly, or element and page calls mixed in one round trip, can change the order, as described in <<{articles}/flow/advanced/browser-access#module-loading,When the Modules Load>>. In a production build that optimizes the bundle, a module goes into the chunk of each route that reaches the definition, so a module that only some views need doesn't slow the others down. The build finds these routes the same way as the components of a route (see <<{articles}/flow/production/production-build#lazy-loading-on-demand,Lazy Loading>>). A route that's loaded when the application starts loads its modules then. In development mode, and in a production build that doesn't optimize the bundle, the modules of every definition are loaded when the application starts. Their top-level code runs then.
 
-In a production build that optimizes the bundle, a call made when no view that reaches the definition has been loaded fails with an error that names the module. To fix it, name the definition with [annotationname]`@Uses` on a class that a view reaches. That view has to be loaded before the call is made. A view loads when it's shown, or when the application starts for a route that's loaded then. That also keeps the definition in the bundle (see <<#declaring-javascript,Declaring JavaScript in Java>>), so one [annotationname]`@Uses` covers both. The build reaches a definition through the classes that the code of a view names. It doesn't reach a definition that's only used through a class that no view names. That happens with reflection, or with dependency injection when the view names an interface rather than the class that uses the definition. The call also fails when the build reaches the definition only from views that haven't been loaded yet, and the call is made while another view is shown.
+In a production build that optimizes the bundle, a call made when no view that reaches the definition has been loaded fails with an error that names the module. To fix it, name the definition with [annotationname]`@Uses` on a class that a view reaches. That view has to be loaded before the call is made. A view loads when it's shown, or when the application starts for a route that's loaded then. That also keeps the definition in the bundle (see <<#declaring-javascript,Declaring JavaScript in Java>>), so one [annotationname]`@Uses` covers both. The build reaches a definition through the classes that the code of a view names. It doesn't reach a definition that's only used through a class that no view names. That happens with reflection, or with dependency injection when the view names an interface rather than the class that uses the definition. The call also fails when the build reaches the definition only from views that haven't been loaded yet, and the call is made while another view is shown. A definition that the build doesn't reach at all is left out of the bundle. [since:com.vaadin:vaadin@V25.5]#What a call to it does depends on the Content Security Policy mode#, see <<#missing-definitions,Definitions the Bundle Lacks>>.
 
 In development mode, a change that makes a definition import a module that the application didn't load when it started needs a restart of the application. Until then, a call through the definition fails.
+
+[[missing-definitions]]
+[role="since:com.vaadin:vaadin@V25.5"]
+=== Definitions the Bundle Lacks
+
+The bundle can lack a definition for two reasons:
+
+- The production build doesn't reach it, as described in <<#declaring-javascript,Declaring JavaScript in Java>>.
+- The Content Security Policy mode is `off`, which is the default. JavaScript that can be sent to the browser as a string is then no reason to build a new bundle. A production build can use the default bundle of Vaadin, and development mode can keep its existing development bundle, although the definition isn't in it.
+
+What happens then depends on the mode, see <<{articles}/flow/security/protections/content-security-policy#built-in-strict-csp,Built-in Strict Content Security Policy>>:
+
+- With `warn` or `strict`, the server throws an [classname]`IllegalStateException` in production mode. The exception names the definition. For an interface that extends [interfacename]`JsInvokers` or [interfacename]`JsModuleInvokers`, it's thrown when you get the implementation, such as from [methodname]`executeJs(Class)`. For a snippet, it's thrown where the snippet is used, not by [methodname]`JsSnippets.of()`.
+- With `off`, the server sends the JavaScript as a string, which the browser compiles. This applies to interfaces that extend [interfacename]`JsInvokers` or [interfacename]`JsSnippets`. If the application sends its own policy without `'unsafe-eval'`, the browser blocks the JavaScript. Build such an application with `warn` or `strict`.
+
+Some definitions always need the bundle, and are never sent as a string:
+
+- An interface that extends [interfacename]`JsModuleInvokers`
+- An interface with a method that's declared by an interface with a [annotationname]`@JsDefinitionImport`
+- An interface with a method that sets `requiresBundle`
+
+In the `off` mode, a missing definition of this kind makes the server log an error in production mode, and the call fails in the browser.
+
+Set `requiresBundle` for an expression that only works after the build has processed it. An example is an expression that reads a constant that the Vite configuration replaces with `define`:
+
+[source,java]
+----
+@JsExpression(value = "this.version = __APP_VERSION__;",
+        requiresBundle = true)
+void showVersion();
+----
+
+The attribute applies to every method of the interface, and of the interfaces that extend it. It can't be set in an interface annotated with [annotationname]`@JsStringFallback`.
+
+You don't need the attribute for `import.meta`, or for a dynamic `import()` of a `./` path or a package name. The build finds these and puts the method into the bundle. They still fail in a definition that the build doesn't reach, because the browser can't resolve them in a string. To import a file that the server serves, use an absolute URL, as described in <<{articles}/flow/advanced/loading-resources#dynamic-imports,Dynamic Imports>>.
+
 
 [[declaring-snippets]]
 === Declaring Snippets
