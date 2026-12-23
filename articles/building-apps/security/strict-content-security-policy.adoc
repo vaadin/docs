@@ -10,7 +10,7 @@ order: 6
 = [since:com.vaadin:vaadin@V25.4]#Migrate to a Strict Content Security Policy#
 :toclevels: 2
 
-A strict Content Security Policy lets the browser run only the scripts that the server marked with a nonce, and blocks JavaScript that's compiled from a string. Vaadin sends such a policy itself when the Content Security Policy mode is `strict`. You set the mode in the build, and for development mode with a configuration parameter. See <<{articles}/flow/security/protections/content-security-policy#built-in-strict-csp,Built-in Strict Content Security Policy>> for the policy it sends, and how the mode is set.
+A strict Content Security Policy lets the browser run only the scripts that the server marked with a nonce, and blocks JavaScript that's compiled from a string. Vaadin sends such a policy itself when the Content Security Policy mode is `strict`. You set the mode in the build. The `contentSecurityPolicyOverride` configuration parameter sets it in development mode, and can change it in production mode when the build uses `warn`. See <<{articles}/flow/security/protections/content-security-policy#built-in-strict-csp,Built-in Strict Content Security Policy>> for the policy it sends, and how the mode is set.
 
 Code that sends JavaScript to the browser as a string, such as [methodname]`executeJs("...")`, doesn't work under the policy. This guide shows how to find that code with the `warn` mode, and what to replace it with. Follow these steps for an application:
 
@@ -37,11 +37,24 @@ vaadin.contentSecurityPolicyOverride=warn
 
 Without Spring Boot, set `contentSecurityPolicyOverride` as described in <<{articles}/flow/configuration/properties#,Configuration Properties>>.
 
-For a production build, set the mode in the build instead, as described in <<#switch-to-strict,Switch to the Strict Mode>>, with the value `warn`. A production build made with `off` or `strict` doesn't start with the parameter set to `warn`. A build made with `warn` accepts any value of the parameter.
+The file is also part of a production build. A production build made with `off`, the default, or with `strict` doesn't start with the parameter set to `warn`. So build the application with the `warn` mode too. With Maven, set it in the configuration of the Vaadin plugin:
+
+[source,xml]
+----
+<plugin>
+    <groupId>com.vaadin</groupId>
+    <artifactId>vaadin-maven-plugin</artifactId>
+    <configuration>
+        <contentSecurityPolicy>warn</contentSecurityPolicy>
+    </configuration>
+</plugin>
+----
+
+With Gradle, set `contentSecurityPolicy = "warn"` in the `vaadin {}` block. In a Quarkus application, set `vaadin.build.content-security-policy=warn`. See <<{articles}/flow/configuration/properties#vaadin-plugin-properties,Vaadin Plugin Properties>>. A build made with `warn` accepts any value of the parameter.
 
 The `warn` mode sends the policy as a `Content-Security-Policy-Report-Only` header, so that the browser reports what it would block. Before the run, check whether the application already sends a policy of its own:
 
-- If the application configures the policy with [methodname]`VaadinSecurityConfigurer.contentSecurityPolicy()`, Spring Security sends it as report-only in the `warn` mode, and Vaadin sends no policy of its own. Set the parameter as the `vaadin.contentSecurityPolicyOverride` property, for example in [filename]`application.properties` or as a system property. You can also set it as a `<context-param>` named `contentSecurityPolicyOverride` in [filename]`web.xml`. The configurer doesn't read a servlet init parameter. With the parameter set only there, it uses the mode without it: the mode of the build in production mode, and `off` in development mode. With `off`, it keeps the policy report-only and logs a warning that the mode is `off`.
+- If the application configures the policy with [methodname]`VaadinSecurityConfigurer.contentSecurityPolicy()`, Spring Security sends it as report-only in the `warn` mode, and Vaadin sends no policy of its own. Set the parameter as the `vaadin.contentSecurityPolicyOverride` property, for example in [filename]`application.properties` or as a system property. You can also set it as a `<context-param>` named `contentSecurityPolicyOverride` in [filename]`web.xml`. The configurer doesn't read a servlet init parameter. With the parameter set only there, it uses the mode without it: the mode of the build in production mode, and `off` in development mode. The policy can then be report-only while Vaadin runs in the `strict` mode, such as with a build made with `warn`. With `off`, the configurer logs a warning that the mode is `off`.
 - If the application writes the policy itself with [methodname]`HttpSecurity.headers()`, Vaadin sends no policy of its own either. Send that policy as report-only for the `warn` run, as described in <<{articles}/flow/security/protections/content-security-policy#spring-security,Spring Security>>. It's then not enforced until you remove [methodname]`reportOnly()` in the change that switches to `strict`.
 - If the application already sends a `Content-Security-Policy-Report-Only` header, Vaadin doesn't send its own, and logs a warning. For the `warn` run, remove the code that sets it.
 - If the application sends its own nonce-based `Content-Security-Policy` header, remove it before the run, as described in <<#allow-external-resources,Allow External Resources>>. Vaadin puts its own nonce on the scripts, so the browser would block every script.
@@ -461,20 +474,12 @@ The `strict` mode replaces a nonce listener of the application and a script that
 [[switch-to-strict]]
 == Switch to the Strict Mode
 
-When the log stays free of warnings and the browser console reports nothing that comes from the application, switch to the `strict` mode. A warning about an existing `Content-Security-Policy` header can stay until then: remove the code that sets the header in the same change, as described in <<#allow-external-resources,Allow External Resources>>. Set the mode in the build of the application. With Maven, set it in the configuration of the Vaadin plugin:
+When the log stays free of warnings and the browser console reports nothing that comes from the application, switch to the `strict` mode. A warning about an existing `Content-Security-Policy` header can stay until then: remove the code that sets the header in the same change, as described in <<#allow-external-resources,Allow External Resources>>. Change the mode in the build of the application to `strict`, in the plugin setting that you set to `warn` in <<#find-the-calls,Find the Calls with the Warn Mode>>:
 
 [source,xml]
 ----
-<plugin>
-    <groupId>com.vaadin</groupId>
-    <artifactId>vaadin-maven-plugin</artifactId>
-    <configuration>
-        <contentSecurityPolicy>strict</contentSecurityPolicy>
-    </configuration>
-</plugin>
+<contentSecurityPolicy>strict</contentSecurityPolicy>
 ----
-
-With Gradle, set `contentSecurityPolicy = "strict"` in the `vaadin {}` block. In a Quarkus application, set `vaadin.build.content-security-policy=strict`. See <<{articles}/flow/configuration/properties#vaadin-plugin-properties,Vaadin Plugin Properties>>.
 
 Development mode doesn't use the build setting. To use the `strict` mode there too, change the parameter of the `warn` run:
 
