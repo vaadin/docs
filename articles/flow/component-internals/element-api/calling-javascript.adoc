@@ -695,15 +695,17 @@ The initializer is re-run after a real re-attach &ndash; when the element is rem
 
 === Order of Initializers and Other Calls
 
-When the browser creates a new DOM node for the element, the initializer runs before the element's other pending calls, such as [methodname]`executeJs()` and [methodname]`callJsFunction()`. This makes an initializer the place for setup that the element's other calls rely on, such as installing a connector. This holds for an initializer added before the element is first sent to the browser, such as in the component's constructor. It also holds for every re-run after a real re-attach.
+The element's _pending calls_ are the calls on the element that the server hasn't sent to the browser yet, such as [methodname]`executeJs()` and [methodname]`callJsFunction()`. They include the calls that waited for the element to be attached again. When the browser creates a new DOM node for the element, the initializer runs before the element's pending calls. This makes an initializer the place for setup that the element's other calls rely on, such as installing a connector. This holds for an initializer added before the element is first sent to the browser, such as in the component's constructor. It also holds for every re-run after a real re-attach.
 
-The initializer also runs before calls that your code made before adding it. Don't make an initializer depend on what such a call sets up. Make that call after adding the initializer, or pass the value to the initializer as an argument.
+When the element gets a new DOM node, the initializer also runs before calls that your code made before adding it. Don't make an initializer depend on what such a call sets up. Make that call after adding the initializer, or pass the value to the initializer as an argument.
 
-The initializer goes right before the element's first pending call. Pending calls of other elements that were queued after that call therefore also run after the initializer. An initializer that depends on another element's setup should do that setup itself, or get it from an earlier initializer.
+The initializer goes right before the element's first pending call. Calls of other elements keep their place. The ones queued before that call run before the initializer, and the ones queued after it run after the initializer. When the element has no pending calls, the initializer keeps its own place among the calls. An initializer that depends on another element's setup gets it from an earlier initializer or in an earlier round trip, or does that setup itself.
 
 Sometimes the browser already has a DOM node for the element. Then adding an initializer and removing its registration take effect in the order of the Java calls, like any other call on the element.
 
-Initializers of the same element run in the order they were added, with one exception. An initializer added while the element is attached, in the round trip in which the element is then detached, runs before the element's other initializers after the next attach.
+Initializers of the same element run in the order they were added, with one exception. Suppose you add an initializer to an attached element and detach the element in the same round trip. When the element is attached again, that initializer runs before the element's other initializers.
+
+A page call that an element owns counts as a call on that element. A setup call made with [methodname]`Page.executeJs(Class)` or [methodname]`Page.executeModuleJs(Class)` can run first in another way, through [annotationname]`@OptionalElement`. See <<{articles}/flow/advanced/browser-access#call-owner,Calls Owned by an Element>>. Use an initializer for setup that has to run again on each new DOM node of the element.
 
 
 === Cleanup Constraints
