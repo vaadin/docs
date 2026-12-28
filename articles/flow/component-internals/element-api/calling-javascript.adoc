@@ -772,6 +772,30 @@ Remove the registration on the server when the listener is no longer needed; the
 The initializer is re-run after a real re-attach &ndash; when the element is removed from the DOM in one round trip and re-added in a later one, and so the browser receives a fresh DOM node. It is *not* re-run when the element is detached and re-attached on the server inside a single round trip, because the client never discarded its DOM.
 
 
+=== Order of Initializers and Other Calls
+
+The element's _pending calls_ are the calls on the element that the server hasn't sent yet, such as [methodname]`executeJs()`, [methodname]`callJsFunction()`, and page calls that the element owns. They include the calls that waited for the element to be attached again. Initializers aren't pending calls.
+
+When the browser creates a new DOM node for the element, the initializer runs before the element's pending calls, even the ones your code made before adding it. That covers an initializer added before the element is first sent, such as in the constructor, and each re-run after a real re-attach. This makes an initializer the place for setup that the element's other calls rely on, such as installing a connector. The other calls wait only for what the initializer does synchronously, not for asynchronous work such as a dynamic `import()`. [since:com.vaadin:vaadin@V25.5]#To call what a module exports synchronously, declare the initializer as a snippet whose interface imports the module# with [annotationname]`@JsDefinitionImport`, as <<#importing-module-exports,Importing Module Exports>> describes. The module has to be loaded already, see <<#declaring-snippets,Declaring Snippets>>.
+
+Don't make an initializer depend on what a call of the element sets up. Pass the value to the initializer as an argument, or do that setup in the initializer itself. Each re-run reuses the `$0`, `$1`, &hellip; values given when you added the initializer. To pass different values, remove the registration and add the initializer again.
+
+On a new DOM node, the following rules apply:
+
+- An initializer added to an attached element takes its place among the element's calls when it's added. One added to a detached element, and each re-run, takes its place when the element is attached.
+- The initializer moves right before the element's first pending call when its place is after that call. The calls other than initializers keep their relative order. <<{articles}/flow/advanced/browser-access#call-owner,Calls Owned by an Element>> describes how calls are queued.
+- Initializers of different elements don't necessarily run in the order they were added. An initializer that depends on another element's setup gets it in an earlier round trip, or does that setup itself.
+- Initializers of the same element run in the order they were added, with one exception. Suppose you add an initializer to an attached element and detach the element in the same round trip. When the element is attached again, that initializer runs before the initializers the browser already received.
+
+Sometimes the browser already has a DOM node for the element. Then adding an initializer and removing its registration take effect in the order of the Java calls, like any other call on the element.
+
+An initializer that's added and removed in the same round trip is never sent, so neither it nor its cleanup runs.
+
+A setup call made with [methodname]`Page.executeJs(Class)` or [methodname]`Page.executeModuleJs(Class)` can run even before the initializer. Annotate every element parameter of the call with [annotationname]`@OptionalElement`, as <<{articles}/flow/advanced/browser-access#call-owner,Calls Owned by an Element>> describes. The call then has no owner and is queued when it's made. An element's calls and initializers join that queue only when Vaadin writes the response. The page call therefore runs before an initializer sent in the same round trip, even one added earlier. Make the call from an attach listener, since an element that doesn't own the call arrives as `null` when it isn't attached. Vaadin sends the call even while the element is hidden, so pass it only what the user may see at any time.
+
+Use an initializer instead for setup that has to run again on each new DOM node. It needs no attach listener and brings its own cleanup.
+
+
 === Cleanup Constraints
 
 The return value of the initializer is read synchronously. A function is treated as the cleanup callback; returning `null`, `undefined`, or nothing at all (no `return`) means there's no cleanup. Returning any other value &ndash; including a `Promise` resolving to a function &ndash; is logged as an error on the client.
