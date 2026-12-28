@@ -113,9 +113,9 @@ For JavaScript that works on a particular element rather than on the page as a w
 [role="since:com.vaadin:vaadin@V25.4"]
 === Declaring JavaScript in Java
 
-[methodname]`Page.executeJs(Class)` runs the JavaScript that an interface annotated with [annotationname]`@JsDefinition` declares, instead of a string expression. The interface also extends [interfacename]`JsInvokers`, the same as one passed to [methodname]`Element.executeJs(Class)`. It returns an implementation of the interface, and calling a method of that implementation queues the JavaScript the method declares with [annotationname]`@JsExpression`, with the arguments of the call available as `$0`, `$1`, and so on. Every method needs the annotation here. With [methodname]`Element.executeJs(Class)`, a method without it calls the JavaScript function of the same name on the element, but JavaScript run through the page has no element, so an interface with such a method is refused. What such an interface may contain is described in <</flow/component-internals/element-api/calling-javascript#declaring-javascript,Declaring JavaScript in Java>>.
+[methodname]`Page.executeJs(Class)` runs the JavaScript that an interface annotated with [annotationname]`@JsDefinition` declares, instead of a string expression. The interface also extends [interfacename]`JsInvokers`, the same as one passed to [methodname]`Element.executeJs(Class)`. It returns an implementation of the interface, and calling a method of that implementation queues the JavaScript the method declares with [annotationname]`@JsExpression`, with the arguments of the call available as `$0`, `$1`, and so on. With [methodname]`Page.executeJs(Class)`, every method needs the annotation. With [methodname]`Element.executeJs(Class)`, a method without it calls the JavaScript function of the same name on the element, but JavaScript run through the page has no element, so an interface with such a method is refused (see <<#calling-a-global-object,Running on a Global Object>> for a way around it). What such an interface may contain is described in <<{articles}/flow/component-internals/element-api/calling-javascript#declaring-javascript,Declaring JavaScript in Java>>.
 
-The JavaScript runs on nothing in particular, since page-level JavaScript works with global browser APIs, where the JavaScript of [methodname]`Element.executeJs(Class)` runs on the element it was obtained from. A method that declares a return value answers with a [classname]`PendingJavaScriptResult`, or with a [classname]`JavaScriptResult` with a type argument, the same way a declaration on an element does (see <</flow/component-internals/element-api/calling-javascript#typed-results,Typed Results>>).
+Unless a function resolves an object for it, the JavaScript runs on nothing in particular, since page-level JavaScript works with global browser APIs, where the JavaScript of [methodname]`Element.executeJs(Class)` runs on the element it was obtained from. A method that declares a return value answers with a [classname]`PendingJavaScriptResult`, or with a [classname]`JavaScriptResult` with a type argument, the same way a declaration on an element does (see <<{articles}/flow/component-internals/element-api/calling-javascript#typed-results,Typed Results>>).
 
 A method can still take an element as an argument. Its first [classname]`Element`, other [classname]`Node`, or [classname]`Component` parameter without [annotationname]`@OptionalElement` is then the owner of the call, and the call is handled like one made on that element (see <<#call-owner,Calls Owned by an Element>>).
 
@@ -159,6 +159,43 @@ The browser prints the whole page by default. To print only part of it, add a cl
   }
 }
 ----
+
+
+[[calling-a-global-object]]
+[role="since:com.vaadin:vaadin@V25.5"]
+==== Running on a Global Object
+
+[methodname]`Page.executeJs(Class, JsFunction)` runs the declared JavaScript on the object that the given function resolves, such as `window`. This _context function_ is called right before each call runs. It gets `null` as its only argument, since there's no element to pass. The object it returns becomes `this` in the JavaScript of the interface methods, not in the context function itself. A method without [annotationname]`@JsExpression` is allowed here, and calls the function of the same name on that object. Declare the function as a <<{articles}/flow/component-internals/element-api/calling-javascript#declaring-snippets,snippet>>, so that it works under a strict Content Security Policy.
+
+.Calling a function of the window
+[example]
+====
+[source,java]
+----
+@JsDefinition
+public interface WindowJs extends JsInvokers {
+
+    // Runs this.alert($0) on the window
+    void alert(String message);
+}
+
+@JsDefinition
+public interface WindowContextJs extends JsSnippets {
+
+    @JsExpression("return window;")
+    JsFunction window();
+}
+----
+
+[source,java]
+----
+JsFunction window = JsSnippets.of(WindowContextJs.class).window();
+UI.getCurrentOrThrow().getPage()
+        .executeJs(WindowJs.class, window).alert("Hello!");
+----
+====
+
+A call fails if the function returns `null` or `undefined`, or throws. The error is logged in the browser and sent to an error handler of the result of the call. Everything else works as described for [methodname]`Page.executeJs(Class)`, including which element argument owns a call. See <<{articles}/flow/component-internals/element-api/calling-javascript#calling-an-object,Running on an Object of the Element>> for the same on an element.
 
 
 [[calling-a-module]]
@@ -215,7 +252,7 @@ A [annotationname]`@JsModule` on the interface only loads a module for its side 
 [role="since:com.vaadin:vaadin@V25.4"]
 === Calls Owned by an Element
 
-This applies to both [methodname]`Page.executeJs(Class)` and [methodname]`Page.executeModuleJs(Class)`. The owner of the call is the first [classname]`Element`, other [classname]`Node`, or [classname]`Component` parameter that isn't annotated with [annotationname]`@OptionalElement`. Annotating the method itself with [annotationname]`@OptionalElement` gives its calls no owner at all. Otherwise, a method with more than one such parameter without the annotation is refused, since the owner of a call would be ambiguous.
+This applies to [methodname]`Page.executeJs(Class)`, [since:com.vaadin:vaadin@V25.5]#[methodname]`Page.executeJs(Class, JsFunction)`#, and [methodname]`Page.executeModuleJs(Class)`. The owner of the call is the first [classname]`Element`, other [classname]`Node`, or [classname]`Component` parameter that isn't annotated with [annotationname]`@OptionalElement`. Annotating the method itself with [annotationname]`@OptionalElement` gives its calls no owner at all. Otherwise, a method with more than one such parameter without the annotation is refused, since the owner of a call would be ambiguous.
 
 A call that has an owner is handled like a call made on the owner with [methodname]`Element.executeJs(Class)`:
 
@@ -251,7 +288,7 @@ Only a parameter whose type is [classname]`Element`, [classname]`Node`, or [clas
 
 The order described here is the order in which calls are queued. A call doesn't wait for the modules of its interface, so the browser runs the calls in that order, except in the cases listed in <<#module-loading,When the Modules Load>>.
 
-With [methodname]`Element.executeJs(Class)`, the element always owns its calls. An interface with a method annotated with [annotationname]`@OptionalElement` is refused there, and the annotation has no effect on a parameter.
+With [methodname]`Element.executeJs(Class)` and [since:com.vaadin:vaadin@V25.5]#[methodname]`Element.executeJs(Class, JsFunction)`#, the element always owns its calls. An interface with a method annotated with [annotationname]`@OptionalElement` is refused there, and the annotation has no effect on a parameter.
 
 
 === Running a JavaScript Expression
