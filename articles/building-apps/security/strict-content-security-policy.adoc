@@ -94,7 +94,7 @@ Replace each logged call in your own code with the API that runs JavaScript from
 | A method of a [interfacename]`JsInvokers` interface, called through [methodname]`executeJs(Class)`. See <<{articles}/flow/component-internals/element-api/calling-javascript#declaring-javascript,Declaring JavaScript in Java>>.
 
 | [methodname]`executeJs(String, Object...)` that calls a function of a frontend module through a global variable, such as `window.Vaadin.myConnector`
-| A [interfacename]`JsInvokers` method that imports the function with [annotationname]`@JsDefinitionImport`, or a [interfacename]`JsModuleInvokers` interface called through [methodname]`Page.executeModuleJs(Class)`. See <<#call-functions-of-frontend-modules,Call Functions of Frontend Modules>>.
+| A [interfacename]`JsInvokers` method that imports the function with [annotationname]`@JsDefinitionImport`, or a [interfacename]`JsModuleInvokers` interface called through [methodname]`Page.executeModuleJs(Class)`. [since:com.vaadin:vaadin@V25.5]#To keep the module unchanged#, run a [interfacename]`JsInvokers` interface on the global variable through [methodname]`executeJs(Class, JsFunction)`. Declare the [classname]`JsFunction` that resolves the variable in a [interfacename]`JsSnippets` interface. See <<#call-functions-of-frontend-modules,Call Functions of Frontend Modules>>.
 
 | [methodname]`JsFunction.of()`
 | A method that returns [classname]`JsFunction` in a [interfacename]`JsSnippets` interface. The names given with [methodname]`withArguments()` go into [annotationname]`@JsFunctionParameterNames` on the method. See <<{articles}/flow/component-internals/element-api/calling-javascript#declaring-snippets,Declaring Snippets>>.
@@ -187,7 +187,7 @@ UI.getCurrent().getPage().executeJs(BrowserJs.class).language()
 
 A method can also return [classname]`JavaScriptResult` with the type of the value. See <<{articles}/flow/component-internals/element-api/calling-javascript#return-values,Return Values>>.
 
-A method that only calls a JavaScript function of the element needs no expression. Without [annotationname]`@JsExpression`, the method calls the function of the element that has the same name, with the arguments of the call. For example, `void showPopover();` runs `this.showPopover()`. This works only through [methodname]`Element.executeJs(Class)`, because a call through the page doesn't run on an element.
+A method that only calls a JavaScript function of the element needs no expression. Without [annotationname]`@JsExpression`, the method calls the function of the element that has the same name, with the arguments of the call. For example, `void showPopover();` runs `this.showPopover()`. This works through [methodname]`Element.executeJs(Class)`. A call through the page doesn't run on an element. There, a method without [annotationname]`@JsExpression` [since:com.vaadin:vaadin@V25.5]#needs [methodname]`Page.executeJs(Class, JsFunction)`#, with the function declared in a [interfacename]`JsSnippets` interface rather than built with [methodname]`JsFunction.of()`. The method is then called on the object that the function resolves (see <<{articles}/flow/advanced/browser-access#calling-a-global-object,Running on a Global Object>>).
 
 
 [[pass-changing-values-as-parameters]]
@@ -222,7 +222,35 @@ Code often reaches a function of a frontend module through a global variable tha
 getElement().executeJs("window.Vaadin.myChart.init(this, $0)", options);
 ----
 
-First, change the module to export its functions. A connector that sets a global object, such as `window.Vaadin.myChart = { init, update }`, exports nothing, so the declarations below would build, but fail in the browser with an error such as `this.init is not a function`. Turn each function of the global object into a named export:
+[since:com.vaadin:vaadin@V25.5]#To keep the module as it is#, run an interface on the global object with [methodname]`Element.executeJs(Class, JsFunction)`. A context function declared as a snippet resolves the object, and a method without [annotationname]`@JsExpression` calls the function of the same name on it. The element is then not `this` in the called function, so pass it as an argument:
+
+[source,java]
+----
+@JsDefinition
+public interface MyChartGlobalJs extends JsInvokers {
+
+    // Runs this.init($0, $1) on window.Vaadin.myChart
+    void init(Element element, JsonNode options);
+}
+
+@JsDefinition
+public interface MyChartContextJs extends JsSnippets {
+
+    @JsExpression("return window.Vaadin.myChart;")
+    JsFunction myChart();
+}
+----
+
+[source,java]
+----
+JsFunction myChart = JsSnippets.of(MyChartContextJs.class).myChart();
+getElement().executeJs(MyChartGlobalJs.class, myChart)
+        .init(getElement(), options);
+----
+
+See <<{articles}/flow/component-internals/element-api/calling-javascript#calling-an-object,Running on an Object of the Element>> for how the object is resolved. Otherwise, import the functions of the module, as described below.
+
+To import them, first change the module to export its functions. A connector that sets a global object, such as `window.Vaadin.myChart = { init, update }`, exports nothing, so the declarations below would build, but fail in the browser with an error such as `this.init is not a function`. Turn each function of the global object into a named export:
 
 [source,javascript]
 ----
