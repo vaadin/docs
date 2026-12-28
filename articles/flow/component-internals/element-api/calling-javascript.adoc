@@ -101,7 +101,7 @@ public void openPopover() {
 
 This only works for methods declared in an interface that extends [interfacename]`JsInvokers`. A method inherited from an interface that doesn't extend it still needs [annotationname]`@JsExpression`.
 
-Use a declared method when the name of the function is known when you write the code. Use <<#call-js-function,[methodname]`callJsFunction()`>> when the name is only known at runtime, or to call a function on a property of the element, such as `$connector.method`, without writing an [annotationname]`@JsExpression`.
+Use a declared method when the name of the function is known when you write the code. An object of the element, such as a connector stored in `$connector`, [since:com.vaadin:vaadin@V25.5]#can be called the same way# (see <<#calling-an-object,Running on an Object of the Element>>). Use <<#call-js-function,[methodname]`callJsFunction()`>> when the name is only known at runtime, or for a one-off call of a function on a property of the element, such as `$connector.method`.
 
 A method returns `void`, [classname]`PendingJavaScriptResult`, or [classname]`JavaScriptResult` with a type argument, to retrieve a return value the same way an expression does (see <<#return-values,Return Values>>). Declaring [classname]`JavaScriptResult` with a type argument hands the value to its handlers already converted to that type, with no type token needed at the call site.
 
@@ -137,7 +137,52 @@ Leaving a definition out requires the default bundle optimization of the product
 [NOTE]
 The interface is checked when [methodname]`executeJs(Class)` hands out the implementation. It must extend [interfacename]`JsInvokers` and be annotated with [annotationname]`@JsDefinition`. Every method must return `void`, [classname]`PendingJavaScriptResult`, or [classname]`JavaScriptResult` with a type argument that's known from the interface (see <<#typed-results,Typed Results>>); a method that returns a snippet type is refused with the method named. A method inherited from a parent interface that doesn't extend [interfacename]`JsInvokers` must be annotated with [annotationname]`@JsExpression`, since only methods declared in a [interfacename]`JsInvokers` interface can call a JavaScript function of the element. A `default` or `static` method is refused, since it's implemented in Java rather than declaring JavaScript to run in the browser.
 
-When the JavaScript isn't about a particular element, declare it the same way and run it through [methodname]`Page.executeJs(Class)`, which works with global browser APIs instead of with an element (see <<{articles}/flow/advanced/browser-access#declaring-javascript-in-java,Accessing the Browser Page>>). There, every method needs [annotationname]`@JsExpression`, since there's no element whose JavaScript function could be called. To call what a JavaScript module exports instead, with the module as `this`, extend [interfacename]`JsModuleInvokers` and run it through [methodname]`Page.executeModuleJs(Class)` (see <<{articles}/flow/advanced/browser-access#calling-a-module,Calling What a JavaScript Module Exports>>). A page call whose element parameter owns it is held while that element is detached or hidden, and runs in the order of that element's calls. See <<{articles}/flow/advanced/browser-access#call-owner,Calls Owned by an Element>> for which parameter owns a call and how to run a connector setup call first.
+When the JavaScript isn't about a particular element, declare it the same way and run it through [methodname]`Page.executeJs(Class)`, which works with global browser APIs instead of with an element (see <<{articles}/flow/advanced/browser-access#declaring-javascript-in-java,Accessing the Browser Page>>). There, every method needs [annotationname]`@JsExpression`, since there's no element whose JavaScript function could be called. [since:com.vaadin:vaadin@V25.5]#This doesn't apply when the calls run on an object that a function resolves#, such as `window`. To call what a JavaScript module exports instead, with the module as `this`, extend [interfacename]`JsModuleInvokers` and run it through [methodname]`Page.executeModuleJs(Class)` (see <<{articles}/flow/advanced/browser-access#calling-a-module,Calling What a JavaScript Module Exports>>). A page call whose element parameter owns it is held while that element is detached or hidden, and runs in the order of that element's calls. See <<{articles}/flow/advanced/browser-access#call-owner,Calls Owned by an Element>> for which parameter owns a call and how to run a connector setup call first.
+
+[[calling-an-object]]
+[role="since:com.vaadin:vaadin@V25.5"]
+=== Running on an Object of the Element
+
+[methodname]`Element.executeJs(Class, JsFunction)` runs the declared JavaScript on an object that the given function resolves from the element, rather than on the element itself. This is for a client-side object that the element's calls go to, such as a connector stored in a property of the element. This _context function_ gets the element as its only argument, so read the element from that parameter rather than from `this`. The object the context function returns becomes `this` in the JavaScript of the interface methods. It may also be a global object, such as a connector set on `window`. A method without [annotationname]`@JsExpression` calls the function of the same name on that object.
+
+Declare the function as a <<#declaring-snippets,snippet>>, so the build collects it into the bundle and it works under a strict Content Security Policy. Name its parameter with [annotationname]`@JsFunctionParameterNames` when the function uses the element.
+
+.Calling the functions of a connector stored on the element
+[example]
+====
+[source,java]
+----
+@JsDefinition
+public interface MyConnector extends JsInvokers {
+
+    // Runs this.doSomething($0, $1) on the connector
+    void doSomething(String a, int b);
+}
+
+@JsDefinition
+public interface ConnectorContextJs extends JsSnippets {
+
+    @JsExpression("return element.$connector;")
+    @JsFunctionParameterNames("element")
+    JsFunction connector();
+}
+----
+
+[source,java]
+----
+private static final JsFunction CONNECTOR =
+        JsSnippets.of(ConnectorContextJs.class).connector();
+
+public void doSomething() {
+    getElement().executeJs(MyConnector.class, CONNECTOR)
+            .doSomething("foo", 42);
+}
+----
+====
+
+The object is resolved right before each call runs, not when the method is called, so it can be set up in the browser after the calls are made. A call fails if the function returns `null` or `undefined`, or throws. The error is logged in the browser and sent to an error handler of the result of the call. Everything else works the same way as with [methodname]`executeJs(Class)`: the element owns the calls, which are held while it's detached or hidden, and the interface is checked the same way.
+
+[methodname]`Page.executeJs(Class, JsFunction)` does the same through the page, for an object such as `window`. There, the context function gets `null` as its argument, and a method without [annotationname]`@JsExpression` is allowed (see <<{articles}/flow/advanced/browser-access#calling-a-global-object,Running on a Global Object>>).
 
 [[importing-module-exports]]
 === Importing Module Exports
