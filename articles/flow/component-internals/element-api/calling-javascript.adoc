@@ -774,12 +774,13 @@ The initializer is re-run after a real re-attach &ndash; when the element is rem
 
 === Order of Initializers and Other Calls
 
-When the browser creates a new DOM node for the element, the initializer runs before the element's pending calls. These are the calls on the element that the server hasn't sent yet, such as [methodname]`executeJs()` and [methodname]`callJsFunction()`. They include the calls that waited for the element to be attached again. This makes an initializer the place for setup that the element's other calls rely on, such as installing a connector. The other calls wait only for what the initializer does synchronously, not for asynchronous work such as a dynamic `import()`.
+When the browser creates a new DOM node for the element, the initializer runs before the element's pending calls, even the ones your code made before adding it. Pending calls are the calls on the element that the server hasn't sent yet, such as [methodname]`executeJs()` and [methodname]`callJsFunction()`. They include the calls that waited for the element to be attached again. This makes an initializer the place for setup that the element's other calls rely on, such as installing a connector. The other calls wait only for what the initializer does synchronously, not for asynchronous work such as a dynamic `import()`.
 
 This applies to an initializer added before the element is first sent to the browser, such as in the component's constructor, and to every re-run after a real re-attach. The following rules apply on a new DOM node:
 
-- The initializer runs before the element's pending calls even when your code made them before adding it. Don't make an initializer depend on what a call of the element sets up. Pass the value to the initializer as an argument, or do that setup in the initializer itself.
-- The initializer moves right before the element's first pending call when it would otherwise come after it. The element's other calls, and the calls of other elements, keep their relative order. <<{articles}/flow/advanced/browser-access#call-owner,Calls Owned by an Element>> describes how calls are queued.
+- Don't make an initializer depend on what a call of the element sets up. Pass the value to the initializer as an argument, or do that setup in the initializer itself.
+- An initializer added to an attached element takes its place among the element's calls when it's added. One added to a detached element, and each re-run, takes its place when the element is attached.
+- The initializer moves right before the element's first pending call when its place is after that call. The calls other than initializers keep their relative order. <<{articles}/flow/advanced/browser-access#call-owner,Calls Owned by an Element>> describes how calls are queued.
 - Initializers of different elements don't necessarily run in the order they were added. An initializer that depends on another element's setup gets it in an earlier round trip, or does that setup itself.
 - Initializers of the same element run in the order they were added, with one exception. Suppose you add an initializer to an attached element and detach the element in the same round trip. When the element is attached again, that initializer runs before the initializers the browser already received.
 
