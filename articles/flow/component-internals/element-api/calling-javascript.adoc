@@ -192,9 +192,9 @@ public interface SearchResultJs extends HighlightMethods {
 <3> Sees `scrollToMatch`, but not `highlight`.
 ====
 
-The imported names are given to the expression as parameters, so each one has to be a JavaScript identifier that isn't a reserved word, such as `default` or `this`, and not `$0`, `$1`, &hellip;, which name the arguments of the call, or `$executionContext`, which Flow reserves. A name can be declared only once by the imports of an interface. Because the expression runs in a function of its own, `arguments` inside it holds the imported values rather than the arguments of the call; use `$0`, `$1`, &hellip; instead.
+The imported names are given to the expression as parameters, so each one has to be a JavaScript identifier that isn't a reserved word, such as `default` or `this`, and not `$0`, `$1`, &hellip;, which name the arguments of the call, or `$executionContext`, which Flow reserves. A name can be declared only once by the imports of an interface. In a snippet, a name can't also be one of its [annotationname]`@JsFunctionParameterNames`, since the parameter would hide the import. Because the expression of a call runs in a function of its own, `arguments` inside it holds the imported values rather than the arguments of the call; use `$0`, `$1`, &hellip; instead. The expression of a snippet keeps the `arguments` that it's called with.
 
-The annotation applies to an interface whose methods are called through a definition that extends [interfacename]`JsInvokers` or [interfacename]`JsModuleInvokers`: the definition itself or an interface it extends. The imports only reach the methods that the annotated interface declares itself, so an interface that declares no method of its own, such as a definition that only inherits its methods, is refused; annotate the interface that declares the methods instead. The annotation is also refused on a [interfacename]`JsSnippets` interface, whose functions don't get imports, and on an interface annotated with [annotationname]`@JsStringFallback`, since a string expression can't name anything from a module. On a class, the annotation stops the build with an error that names the class. An optimized production build checks only the classes that the application reaches, as it does for definitions.
+The annotation applies to an interface whose methods are called through a definition that extends [interfacename]`JsInvokers`, [interfacename]`JsModuleInvokers`, or [interfacename]`JsSnippets`: the definition itself or an interface it extends. The imports only reach the methods that the annotated interface declares itself, so an interface that declares no method of its own, such as a definition that only inherits its methods, is refused; annotate the interface that declares the methods instead. The annotation is also refused on an interface annotated with [annotationname]`@JsStringFallback`, since a string expression can't name anything from a module. On a class, the annotation stops the build with an error that names the class. An optimized production build checks only the classes that the application reaches, as it does for definitions.
 
 [[module-reachability]]
 ==== Loading the Modules with the Views
@@ -251,6 +251,26 @@ A snippet isn't bound to an element, so get the implementation of its interface 
 An interface extends exactly one of [interfacename]`JsInvokers`, [interfacename]`JsModuleInvokers`, and [interfacename]`JsSnippets`. Passing a [interfacename]`JsSnippets` interface to [methodname]`executeJs(Class)`, or a [interfacename]`JsInvokers` interface to [methodname]`JsSnippets.of()`, is a compile error, since each method accepts only the matching marker type. A method whose return type doesn't match the kind the interface declares is refused with the method named.
 
 The arguments of the Java call are captured and available in the expression as `$0`, `$1`, and so on. The expression is the body of the function, so it has to `return` a value if the caller expects one. The function takes no parameters of its own, unless the method is annotated with [annotationname]`@JsFunctionParameterNames`, which names the parameters that the caller passes to the function when it calls it.
+
+The JavaScript of a snippet can call what a module exports, imported with [annotationname]`@JsDefinitionImport` as described in <<#importing-module-exports,Importing Module Exports>>:
+
+.Calling a module export from a snippet
+[example]
+====
+[source,java]
+----
+@JsDefinition
+@JsDefinitionImport(from = "./format.js", exports = "formatPrice")
+public interface PriceJs extends JsSnippets {
+
+    @JsExpression("return formatPrice(item.price, $0);")
+    @JsFunctionParameterNames("item")
+    JsFunction createFormatter(String currency);
+}
+----
+====
+
+A snippet stays synchronous: the browser doesn't wait for the module, so the module has to be loaded already. It's loaded with the views that reach the definition, see <<#module-reachability,Loading the Modules with the Views>>. A snippet passed to a call takes its modules when the browser receives it. If a module isn't loaded then, the error is logged to the browser console outside production mode, and calling the snippet fails with it. A snippet used as [classname]`DomEventData` or [classname]`DomEventFilter` takes its modules on each event. Without them, the error is reported to the browser console once, also in production mode. An event data value is then `null`, and the event is still sent. A filter doesn't pass, so the event is sent only if another filter of the listener passes.
 
 
 [[snippets-in-arguments]]
