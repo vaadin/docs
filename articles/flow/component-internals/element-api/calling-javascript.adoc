@@ -774,11 +774,10 @@ The initializer is re-run after a real re-attach &ndash; when the element is rem
 
 === Order of Initializers and Other Calls
 
-When the browser creates a new DOM node for the element, the initializer runs before the element's pending calls, even the ones your code made before adding it. Pending calls are the calls on the element that the server hasn't sent yet, such as [methodname]`executeJs()`, [methodname]`callJsFunction()`, and page calls that the element owns. They include the calls that waited for the element to be attached again. This makes an initializer the place for setup that the element's other calls rely on, such as installing a connector. The other calls wait only for what the initializer does synchronously, not for asynchronous work such as a dynamic `import()`.
+When the browser creates a new DOM node for the element, the initializer runs before the element's pending calls, even the ones your code made before adding it. That covers an initializer added in the component's constructor and each re-run after a real re-attach. Pending calls are the calls on the element that the server hasn't sent yet, such as [methodname]`executeJs()`, [methodname]`callJsFunction()`, and page calls that the element owns. They include the calls that waited for the element to be attached again. Initializers aren't pending calls. This makes an initializer the place for setup that the element's other calls rely on, such as installing a connector. The other calls wait only for what the initializer does synchronously, not for asynchronous work such as a dynamic `import()`. Don't make an initializer depend on what a call of the element sets up. Pass the value to the initializer as an argument, or do that setup in the initializer itself.
 
-The initializer runs first when it's added before the element is first sent to the browser, such as in the component's constructor. It also runs first when it re-runs after a real re-attach. The following rules apply on a new DOM node:
+On a new DOM node, the following rules apply:
 
-- Don't make an initializer depend on what a call of the element sets up. Pass the value to the initializer as an argument, or do that setup in the initializer itself.
 - An initializer added to an attached element takes its place among the element's calls when it's added. One added to a detached element, and each re-run, takes its place when the element is attached.
 - The initializer moves right before the element's first pending call when its place is after that call. The calls other than initializers keep their relative order. <<{articles}/flow/advanced/browser-access#call-owner,Calls Owned by an Element>> describes how calls are queued.
 - Initializers of different elements don't necessarily run in the order they were added. An initializer that depends on another element's setup gets it in an earlier round trip, or does that setup itself.
@@ -786,7 +785,7 @@ The initializer runs first when it's added before the element is first sent to t
 
 Sometimes the browser already has a DOM node for the element. Then adding an initializer and removing its registration take effect in the order of the Java calls, like any other call on the element. An initializer that's added and removed in the same round trip is never sent, so neither it nor its cleanup runs.
 
-A setup call through the page can also run first. Annotate every element parameter of the call with [annotationname]`@OptionalElement`, as <<{articles}/flow/advanced/browser-access#call-owner,Calls Owned by an Element>> describes. The call then has no owner and is queued when it's made. An element's calls and initializers join that queue only when Vaadin writes the response. The page call therefore runs before an initializer sent in the same round trip, even one added earlier. Use an initializer for setup that has to run again on each new DOM node of the element.
+A setup call through the page can run even before the initializer. Annotate every element parameter of the call with [annotationname]`@OptionalElement`, as <<{articles}/flow/advanced/browser-access#call-owner,Calls Owned by an Element>> describes. The call then has no owner and is queued when it's made. An element's calls and initializers join that queue only when Vaadin writes the response. The page call therefore runs before an initializer sent in the same round trip, even one added earlier. Use an initializer for setup that has to run again on each new DOM node of the element.
 
 
 === Cleanup Constraints
