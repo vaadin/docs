@@ -9,7 +9,7 @@ order: 10
 
 = Setting Up Spring Security
 
-This page describes the minimal setup for securing a Spring Boot application with Spring Security and Vaadin's built-in security helpers. It takes the following:
+This page describes the minimal setup for securing a Spring Boot application with Spring Security and Vaadin's built-in security helpers. A Spring application without Spring Boot needs more steps, described in <<#without-spring-boot,Applications without Spring Boot>>. The setup takes the following:
 
 - the Spring Security dependency
 - a log-in view
@@ -149,3 +149,41 @@ A hand-written [methodname]`formLogin()` configuration does none of that. The in
 .Never Use Hard-Coded Credentials in Production
 [WARNING]
 The implementation of the [methodname]`userDetailsService()` method is an in-memory implementation for the sake of brevity in this documentation. In a normal application, you can change the Spring Security configuration to use an authentication provider for Lightweight Directory Access Protocol (LDAP), JAAS, and other real-world sources. See the https://docs.spring.io/spring-security/reference/servlet/authentication/index.html[Spring Security authentication documentation] to read more about them.
+
+[[without-spring-boot]]
+== Applications without Spring Boot
+
+Spring Boot registers the beans that [classname]`VaadinSecurityConfigurer` and navigation access control need automatically. A Spring application without Spring Boot, such as a <<{articles}/flow/integrations/spring/spring-mvc#,Spring MVC application>>, registers them by importing [classname]`SpringSecurityConfiguration` in the security configuration class. It gets the same defaults as a Spring Boot application.
+
+Instead of the Spring Boot starter, add the `spring-security-config` and `spring-security-web` dependencies to the project. Then import the class in the security configuration class:
+
+.[filename]`SecurityConfiguration.java`
+[source,java]
+----
+@EnableWebSecurity
+@Configuration
+@Import(SpringSecurityConfiguration.class)
+public class SecurityConfiguration {
+
+    @Bean
+    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        http.with(VaadinSecurityConfigurer.vaadin(), configurer -> {
+            configurer.loginView(LoginView.class);
+        });
+        return http.build();
+    }
+}
+----
+
+The application also has to register the Spring Security filter, for example with a class that extends Spring Security's [classname]`AbstractSecurityWebApplicationInitializer`. Without the filter, Spring Security doesn't check any request.
+
+To replace one of the default beans, define a bean of the same type in the application. Spring then injects the application's bean instead of the default one. This applies to beans of the following types:
+
+- [classname]`NavigationAccessControlConfigurer`
+- [classname]`AccessPathChecker`
+- [classname]`AccessAnnotationChecker`
+- [classname]`VaadinRolePrefixHolder`
+- [classname]`AuthenticationContext`
+- [classname]`SecurityContextHolderStrategy`
+
+A Spring Boot application must not import [classname]`SpringSecurityConfiguration`. The auto-configuration already registers the same beans under the same names, so with the default Spring Boot settings the import makes startup fail.
