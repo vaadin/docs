@@ -127,4 +127,37 @@ Be aware that if you write tests in this manner, you can have difficulty maintai
 See <<page-objects#,Creating Maintainable Tests using Page Objects>> for more information.
 
 
+[role="since:com.vaadin:vaadin@V25.4"]
+== Reading the Content of a Grid
+
+Reading a grid cell by cell, with `getCell(row, column).getText()`, takes a browser round trip for each cell, which is slow for more than a few rows. [classname]`GridElement` reads the text of many cells at once, and returns it as a list of rows that can be compared with the expected values:
+
+[source,java]
+----
+GridElement grid = $(GridElement.class).single();
+
+Assertions.assertEquals(List.of(
+        List.of("Ada", "Lovelace"),
+        List.of("Alan", "Turing")), grid.getAllCellContents());
+----
+
+[cols="1,2"]
+|===
+| Method | Reads
+
+| [methodname]`getVisibleCellContents()`
+| The rows in the viewport, in one round trip.
+
+| [methodname]`getCellContents(fromRow, toRow)`
+| The rows in the given range, both ends included. The grid is scrolled as needed to load the rows. Throws `IndexOutOfBoundsException` if the grid is empty, an index is out of range, or `fromRow` is greater than `toRow`.
+
+| [methodname]`getAllCellContents()`
+| All rows of the grid. The grid is scrolled through all of them, which can take a few seconds for a large grid.
+|===
+
+[methodname]`getCellContents()` and [methodname]`getAllCellContents()` don't restore the scroll position. They leave the grid scrolled to the end of the rows they read, so read the visible rows or take a screenshot before calling them.
+
+Each row has an entry for each column that [methodname]`getVisibleColumns()` returns, in the same order. That includes columns scrolled out of view horizontally, or not rendered because of lazy column rendering, but not hidden columns. In a multi-select grid, it also includes the selection column, so each row starts with an empty entry for the checkbox column. The text of each cell is the same as the one that [methodname]`getText()` of the cell returns.
+
+
 [discussion-id]`25C2F30D-0C20-4994-B50D-B7C4B5E09FBB`
