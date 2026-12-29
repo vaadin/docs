@@ -74,11 +74,11 @@ A call site that has sent fewer strings isn't flagged, even if it builds them fr
 
 [since:com.vaadin:vaadin@V25.5]#With a production build, using a [annotationname]`@DomEvent` class or [annotationname]`@JsDefinition` interface that the build left out throws an [classname]`IllegalStateException`.# The exception names the class. Name each class it names with [annotationname]`@Uses` on a class that the build reaches. You can also do that before the run for the classes that only reflection or an injected interface reaches. See <<{articles}/flow/production/production-build#classes-the-build-doesnt-reach,Classes the Build Doesn't Reach>>.
 
-Some things don't go through a Vaadin API, so the server can't log them with a stack trace: JavaScript that the browser compiles itself, such as a call to `eval()` in a frontend file or an inline event handler, and resources from other origins. To find them, use the report-only policy of the `warn` mode. It blocks nothing, but the browser reports each thing that the policy would block in its console. Vaadin also logs these reports as warnings on the server, once the page has started a server-side UI, as it does for a Flow view. Such a warning has no Java stack trace. It names the directive, what the policy would block, and the file and line in the browser. For a resource from another origin, it names the origin to allow. Pages that only have client-side views report only in the browser console. To collect the reports in the application yourself, see <<{articles}/flow/security/protections/content-security-policy#collecting-reports,Collecting the Reports>>.
+Some things don't go through a Vaadin API, so the server can't log them with a stack trace: JavaScript that the browser compiles itself, such as a call to `eval()` in a frontend file or an inline event handler, and resources from other origins. To find them, use the report-only policy of the `warn` mode. It blocks nothing, but the browser reports each thing that the policy would block in its console. Vaadin also logs these reports as warnings on the server, once the page has started a server-side UI. A page starts one when it shows a Flow view. Such a warning has no Java stack trace. It names the directive, what the policy would block, and the source location in the browser. For a resource from another origin, it names the origin to allow. Pages that only have client-side views report only in the browser console. To collect the reports in the application yourself, see <<{articles}/flow/security/protections/content-security-policy#collecting-reports,Collecting the Reports>>.
 
 The browser also reports each string that the server still sends, because the client engine of Vaadin compiles it with `new Function()`. These reports point to the bundle of Vaadin, not to your frontend files. They're the calls that the server log lists, and they stop when you've replaced them.
 
-In development mode, the browser can also report what the development tools do, such as loading the picture of the Vaadin account from `vaadin.com`. These reports don't come from the application, so you can ignore them.
+In development mode, the browser can also report what the development tools do, such as loading the picture of the Vaadin account from `vaadin.com`. Vaadin logs them on the server too. These reports don't come from the application, so you can ignore them.
 
 
 [[replace-string-javascript]]
@@ -127,7 +127,7 @@ Replace each logged call in your own code with the API that runs JavaScript from
 | A server-side listener, or [methodname]`addJsInitializer(JsFunction)` with a declared snippet that adds the listener and returns a function that removes it. See the example of the [methodname]`Element.addJsInitializer(JsFunction)` Javadoc.
 |===
 
-The browser runs inline event handlers without a Vaadin API, so the server can't log them with a stack trace. In the `warn` mode, the browser reports them, and Vaadin logs those reports, from the views that you use. To also find the ones in views that you didn't use, search your code for `setAttribute("on` and for `on` attributes in HTML strings.
+The browser runs inline event handlers without a Vaadin API, so the server can't log them with a stack trace. In the `warn` mode, Vaadin logs the browser's reports of them for each view that you open. To also find the ones in views that you didn't use, search your code for `setAttribute("on` and for `on` attributes in HTML strings.
 
 The following APIs work under a strict policy without changes:
 
@@ -502,7 +502,7 @@ The `strict` mode replaces a nonce listener of the application and a script that
 [[switch-to-strict]]
 == Switch to the Strict Mode
 
-When the log stays free of warnings, including the browser reports that Vaadin logs, and the browser console reports nothing that comes from the application, switch to the `strict` mode. A warning about an existing `Content-Security-Policy` header can stay until then: remove the code that sets the header in the same change, as described in <<#allow-external-resources,Allow External Resources>>. Change the mode in the build of the application to `strict`, in the plugin setting that you set to `warn` in <<#find-the-calls,Find the Calls with the Warn Mode>>:
+Vaadin logs each browser report only once, so restart the application before the last run, and use every view again. Switch to the `strict` mode when the log then stays free of warnings, apart from the reports of the development tools. The browser console must also report nothing that comes from the application. A warning about an existing `Content-Security-Policy` header can stay until then: remove the code that sets the header in the same change, as described in <<#allow-external-resources,Allow External Resources>>. Change the mode in the build of the application to `strict`, in the plugin setting that you set to `warn` in <<#find-the-calls,Find the Calls with the Warn Mode>>:
 
 [source,xml]
 ----
