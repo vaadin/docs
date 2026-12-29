@@ -158,25 +158,47 @@ The implementation of the [methodname]`userDetailsService()` method is an in-mem
 
 Spring Boot registers the beans that [classname]`VaadinSecurityConfigurer` and navigation access control need automatically. A Spring application without Spring Boot, such as a <<{articles}/flow/integrations/spring/spring-mvc#,Spring MVC application>>, registers them by importing [classname]`SpringSecurityConfiguration` in the security configuration class. It gets the same defaults as a Spring Boot application.
 
-Instead of the Spring Boot starter, add the Spring Security modules to the project. Set the `spring-security.version` property to a Spring Security version that is compatible with the Spring Framework version of the application. See <<{articles}/upgrading/version-comparison#,Version Comparison>> for the Spring Framework version of each Vaadin release. See https://docs.spring.io/spring-security/reference/getting-spring-security.html[Getting Spring Security] for the Spring Framework version that each Spring Security release uses:
+Instead of the Spring Boot starter, add the Spring Security modules to the project. Import the Spring Security BOM, so that all Spring Security modules use the same version, also ones the application adds later. Set the `spring-security.version` property to a Spring Security version that is compatible with the Spring Framework version of the application. See <<{articles}/upgrading/version-comparison#,Version Comparison>> for the Spring Framework version of each Vaadin release. See https://docs.spring.io/spring-security/reference/getting-spring-security.html[Getting Spring Security] for the Spring Framework version that each Spring Security release uses:
 
 .[filename]`pom.xml`
 [source,xml]
 ----
+<dependencyManagement>
+    <dependencies>
+        <!-- other imported BOMs -->
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-bom</artifactId>
+            <version>${spring-security.version}</version>
+            <type>pom</type>
+            <scope>import</scope>
+        </dependency>
+    </dependencies>
+</dependencyManagement>
+
 <dependencies>
     <!-- other dependencies -->
     <dependency>
         <groupId>org.springframework.security</groupId>
         <artifactId>spring-security-config</artifactId>
-        <version>${spring-security.version}</version>
     </dependency>
     <dependency>
         <groupId>org.springframework.security</groupId>
         <artifactId>spring-security-web</artifactId>
-        <version>${spring-security.version}</version>
     </dependency>
     <!-- other dependencies -->
 </dependencies>
+----
+
+The annotation-based access checks need an extra dependency. [annotationname]`@AnonymousAllowed` is part of Vaadin, but [annotationname]`@PermitAll`, [annotationname]`@RolesAllowed`, and [annotationname]`@DenyAll` are part of the Jakarta Annotations API. The Spring Boot starter includes it, but the Spring Security modules don't:
+
+[source,xml,subs="+attributes"]
+----
+<dependency>
+    <groupId>jakarta.annotation</groupId>
+    <artifactId>jakarta.annotation-api</artifactId>
+    <version>{jakarta-annotation-version}</version>
+</dependency>
 ----
 
 Then add the import to the security configuration class shown earlier. The rest of the class stays the same:
@@ -194,7 +216,16 @@ public class SecurityConfiguration {
 
 Without Spring Boot, nothing registers the security configuration class automatically. Register it with the application context, for example by returning it from [methodname]`getConfigurationClasses()` in your <<{articles}/flow/integrations/spring/spring-mvc#registering-vaadin-scopes,[classname]`VaadinMVCWebAppInitializer` subclass>>, or by making a component scan reach it.
 
-The application also has to register the Spring Security filter, for example with a class that extends Spring Security's [classname]`AbstractSecurityWebApplicationInitializer`. Without the filter, Spring Security doesn't check any request.
+The application also has to register the Spring Security filter, for example with a class that extends Spring Security's [classname]`AbstractSecurityWebApplicationInitializer`. The class needs no body:
+
+[source,java]
+----
+public class SecurityInitializer
+        extends AbstractSecurityWebApplicationInitializer {
+}
+----
+
+Without the filter, Spring Security doesn't check any request, and users can't log in. Navigation access control still sends anonymous users to the log-in view, so the application looks protected, but logging in doesn't work.
 
 An application can replace the default beans with its own, as described in <<security-configuration#replacing-default-beans,Replacing the Default Beans>>.
 
