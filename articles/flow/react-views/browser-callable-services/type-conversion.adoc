@@ -50,7 +50,7 @@ The Java types map to TypeScript types as follows:
 
 |Enums
 |An `enum` with the same constants
-|The name of the constant.
+|The name of the constant, unless Jackson writes it as another string. See <<#enums,Enums>>.
 
 |Arrays and collections, such as `List` and `Set`
 |`Array`
@@ -150,7 +150,7 @@ To get a JavaScript `Date` from the string of an `Instant`, a `Date`, or an `Off
 [[enums]]
 == Enums
 
-An enum becomes a TypeScript `enum` with the same constants, and its values travel as the names of the constants:
+An enum becomes a TypeScript `enum` with the same constants. By default, its values travel as the names of the constants:
 
 [source,java]
 ----
@@ -168,7 +168,39 @@ enum Priority {
 }
 ----
 
-The fields and the methods of the enum don't become part of the TypeScript type. A name that doesn't match a constant fails the call with an `EndpointValidationError`. The names are case-sensitive.
+When Jackson writes a constant under another name, such as with [annotationname]`@JsonProperty` on the constant, [since:com.vaadin:vaadin@V25.5]#the TypeScript constant keeps the Java name and gets the new name as its value#:
+
+[source,java]
+----
+public enum Priority {
+    @JsonProperty("low") LOW,
+    NORMAL,
+    HIGH
+}
+----
+
+[source,typescript]
+----
+enum Priority {
+  LOW = 'low',
+  NORMAL = 'NORMAL',
+  HIGH = 'HIGH',
+}
+----
+
+An enum that overrides [methodname]`toString()` is written with the string that [methodname]`toString()` returns, so [since:com.vaadin:vaadin@V25.5]#its TypeScript values are those strings, too#. If [methodname]`toString()` can't run at build time for a constant, for example because it needs a Spring bean, that constant keeps its name, and the build logs a warning. The server still sends what [methodname]`toString()` returns at runtime, so the generated enum doesn't match it.
+
+If the enum can't be initialized at build time, for example because its constructor needs a runtime setting, every constant keeps its name, and the build logs a warning. The generated enum then doesn't match what the server sends for a constant that is written under another name.
+
+The generated enum holds strings only. With `@JsonFormat(shape = JsonFormat.Shape.NUMBER)`, the server sends numbers, but the TypeScript values are still the names, so the generated enum doesn't match what the server sends. To give constants other values, use [annotationname]`@JsonProperty` instead of the number shape.
+
+Give each constant a value of its own. Two constants written as the same string are the same value in the browser, and the build logs a warning. Don't use the name of another constant as a value either. The value then means a different constant than the name does. The build warns about that, too.
+
+An enum with a [annotationname]`@JsonValue` method doesn't become a TypeScript `enum`. See <<#single-value-types,Single-Value Types>>.
+
+The object mapper bean described in <<#object-mapper,Object Mapper>> doesn't change the generated values. If it changes how enums are written, for example in lower case, the server sends values that the TypeScript enum doesn't have.
+
+The fields and the methods of the enum don't become part of the TypeScript type. A string that isn't one of the values of the TypeScript enum fails the call with an `EndpointValidationError`. The values are case-sensitive.
 
 
 [[objects]]
