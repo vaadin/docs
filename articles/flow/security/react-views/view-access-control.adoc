@@ -47,7 +47,7 @@ When the browser loads a page, the server sends the list of views that the menu 
 When the browser loads the page of a view that has `loginRequired: true`, Spring Security checks the request:
 
 - When nobody is logged in, the browser goes to the login view. After the login, it comes back to the view.
-- When the view also has `rolesAllowed`, the user needs a granted authority with the same name as one of the roles. Otherwise, the server responds with `403 Forbidden`.
+- When the view also has `rolesAllowed`, the user needs one of the roles. Otherwise, the server responds with `403 Forbidden`. It checks the roles the same way as in the menu.
 
 The page of a view without `loginRequired: true` loads for everyone. This includes a view that has only `rolesAllowed`, and a view inside a layout that requires login. The check in the browser then decides whether the view opens.
 
@@ -55,7 +55,7 @@ The page of a view without `loginRequired: true` loads for everyone. This includ
 [[role-names]]
 == Role Names
 
-The three checks compare the names in `rolesAllowed` with different things:
+The checks compare the names in `rolesAllowed` with different things:
 
 [cols="1,2"]
 |===
@@ -64,14 +64,13 @@ The three checks compare the names in `rolesAllowed` with different things:
 |In the browser
 |The roles that the `getRoles` function of the authentication context returns, as they are
 
-|In the menu
-|The granted authorities, after adding the role prefix `ROLE_` to the names that don't have it
-
-|On page loads
-|The granted authorities, as they are
+|In the menu and on page loads
+|The granted authorities, after adding the role prefix to the names that don't have it. The role prefix is `ROLE_`, unless you configure another one, as described in <<{articles}/flow/security/spring/roles-and-authorities#,Roles & Authorities>>.
 |===
 
-For example, `rolesAllowed: ['ADMIN']` matches the granted authority `ROLE_ADMIN` in the menu, but not on a page load. To get the same result from all three checks, write the names of the granted authorities in `rolesAllowed`, such as `ROLE_ADMIN`. Then return the granted authorities as they are from `getRoles`, as the example in <<authentication#user-information,User Information>> does.
+For example, `rolesAllowed: ['ADMIN']` and `rolesAllowed: ['ROLE_ADMIN']` both match the granted authority `ROLE_ADMIN` on the server. In the browser, `['ROLE_ADMIN']` matches when `getRoles` returns the granted authorities as they are, and `['ADMIN']` doesn't. To get the same result from all checks, write the role names with the role prefix in `rolesAllowed`, such as `ROLE_ADMIN`. Then return the granted authorities as they are from `getRoles`, as the example in <<authentication#user-information,User Information>> does.
+
+A name in `rolesAllowed` that isn't a role, such as `SCOPE_read`, gets the role prefix too. It then matches only the granted authority `ROLE_SCOPE_read` on the server, so the server-side checks deny a user who has only `SCOPE_read`. Use only roles in `rolesAllowed`.
 
 
 [[has-access]]
