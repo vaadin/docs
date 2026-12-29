@@ -18,10 +18,10 @@ Component examples live in a package or directory named after the component:
 
 **Use compilable source files** (included via `include::{root}/`) when:
 - Code needs to be rendered as a **live, interactive demo** (uses `render` attribute)
-- Same example should be shown in **multiple frameworks** (Flow/Lit/React variants)
+- Same rendered example should be shown in **multiple frameworks** (Flow/Lit/React variants)
 - Code is **complex or long** (typically 30+ lines) and benefits from compilation testing
 - It's a **reusable reference implementation** for a component feature
-- Writing **component documentation** (articles/components/)
+- Showing a **component feature** that needs a rendered example (articles/components/)
 
 **Use inline code** when:
 - Showing **design patterns or architectural concepts** rather than specific features
@@ -30,6 +30,8 @@ Component examples live in a package or directory named after the component:
 - Writing **how-to guides or deep dives** where the focus is education, not live demos
 - Code is **pseudo-code or conceptual** - showing intent, not a complete implementation
 - Multiple **small variations** are easier to compare side-by-side inline
+- Documenting a **small component option** that works the way readers expect (see
+  [Sizing a Feature's Documentation](component-pages.md#sizing-a-features-documentation))
 
 ## Snippet Tags
 
